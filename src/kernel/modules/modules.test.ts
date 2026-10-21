@@ -1,11 +1,11 @@
 import {
-	backupDir,
+	backupPath,
 	createManifest,
 	createModule,
 	createNormalManifest,
 	createNormalModules,
 	initTestGlobal,
-	restoreDir,
+	restorePath,
 } from "#utils";
 import { ok, partialDeepStrictEqual, strictEqual } from "assert";
 import { describe, it, before, after, beforeEach, afterEach } from "node:test";
@@ -26,11 +26,11 @@ describe("Kernel.Modules", () => {
 	before(() => {
 		initTestGlobal();
 
-		backupDir(MODULES_PATH);
+		backupPath(MODULES_PATH);
 	});
 
 	after(() => {
-		restoreDir(MODULES_PATH);
+		restorePath(MODULES_PATH);
 	});
 
 	beforeEach(() => {

@@ -3,6 +3,7 @@
 		/* Language and Environment */
 		"target": "esnext",
 		"lib": ["ESNext"],
+		"types": ["node"],
 		"experimentalDecorators": true,
 		"emitDecoratorMetadata": true,
 
@@ -30,5 +31,5 @@
 		"allowUnusedLabels": false,
 		"allowUnreachableCode": false
 	},
-	"include": ["src", "test"]
+	"include": ["src"]
 }

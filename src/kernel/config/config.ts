@@ -22,7 +22,7 @@ export const CONFIG_PATH = join(APP_PATH, "./config.json");
 
 const configDefinitions = {} as ConfigDefinition;
 
-const config = {} as Config;
+const config = {} as Partial<Config>;
 
 export async function loadConfig(): Promise<ConfigError[]> {
 	const rawConfig = (await file(CONFIG_PATH).jsonOr({})) as Partial<Config>;

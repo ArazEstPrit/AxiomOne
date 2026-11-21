@@ -1,6 +1,6 @@
 export interface ConfigMap {}
 
-export type Config = Partial<ConfigMap>;
+export type Config = ConfigMap;
 
 export type HasNoDivider<T extends string> = T extends `${string}/${string}`
 	? never

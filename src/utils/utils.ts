@@ -81,3 +81,14 @@ export function trycatch<T, U>(
 export async function wait(ms: number): Promise<void> {
 	return new Promise(res => setTimeout(res, ms));
 }
+
+export const lower = (s: string): string => s.toLowerCase();
+
+export const mod = (a: number, n: number): number => ((a % n) + n) % n;
+
+export function pad(n: number, len = 2): string {
+	const s = String(Math.abs(n)).padStart(len, "0");
+	return n < 0 ? "-" + s : s;
+}
+export const escapeRegExp = (s: string): string =>
+	s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

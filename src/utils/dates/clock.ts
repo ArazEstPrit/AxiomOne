@@ -1,14 +1,12 @@
 import type { PlainDate, PlainDateTime } from "./types.ts";
-
-let source = () => Temporal.Now.plainDateTimeISO();
+import { toMs } from "./utils.ts";
 
 export function now(): PlainDateTime {
-	return source();
+	return Temporal.Now.plainDateTimeISO();
 }
 
-export function __setNow(value: () => PlainDateTime): void {
-	if (!__test?.active) throw new Error("Not in a testing environment!");
-	source = value;
+export function nowMs(): number {
+	return toMs(now());
 }
 
 export function today(): PlainDate {

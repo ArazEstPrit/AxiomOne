@@ -29,6 +29,7 @@ import {
 	FileSystemPermissionError,
 } from "./errors.ts";
 import { getSystemErrorName } from "node:util";
+import { fromMs, nowMs, type PlainDateTime } from "#utils/dates";
 
 export const APP_PATH = resolve(import.meta.dirname, "../../../");
 
@@ -92,8 +93,9 @@ export async function isDir(p: string): Promise<boolean> {
 	return (await stat(p))?.isDirectory() ?? false;
 }
 
-export async function mtime(p: string): Promise<Date | null> {
-	return (await stat(p))?.mtime ?? null;
+export async function mtime(p: string): Promise<PlainDateTime | null> {
+	const d = (await stat(p))?.mtime;
+	return d ? fromMs(d.getTime()) : null;
 }
 
 export async function size(p: string): Promise<number | null> {
@@ -243,8 +245,7 @@ export async function ensureFile(p: string, content = ""): Promise<void> {
 
 export async function touch(p: string): Promise<void> {
 	await ensureFile(p);
-	const now = new Date();
-	await fsp.utimes(p, now, now);
+	await fsp.utimes(p, nowMs(), nowMs());
 }
 
 export async function remove(p: string): Promise<void> {

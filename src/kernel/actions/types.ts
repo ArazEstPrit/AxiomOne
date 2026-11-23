@@ -1,3 +1,4 @@
+import { PlainDate, PlainDateTime, PlainTime } from "#utils/dates";
 import { ActionError } from "./errors.ts";
 
 /**
@@ -13,7 +14,7 @@ import { ActionError } from "./errors.ts";
  *				a: number;
  *				b: string;
  *			},
- *			ItemActionResult<{ c: boolean; d: Date }>
+ *			ItemActionResult<{ c: boolean; d: PlainDate }>
  *		>;
  * 	}
  * }
@@ -90,7 +91,9 @@ interface ArgumentTypeMap {
 	string: string;
 	number: number;
 	boolean: boolean;
-	date: Date;
+	date: PlainDate;
+	datetime: PlainDateTime;
+	time: PlainTime;
 	object: Record<string, unknown>;
 	array: Array<unknown>;
 }

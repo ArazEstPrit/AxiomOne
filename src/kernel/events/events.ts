@@ -27,6 +27,7 @@ import type {
 } from "./types.ts";
 import { arrMax, mapIncrement, mapPush, runWithTimeout } from "#utils";
 import { begin, currentScopeOf, scopeStackOf, run } from "#kernel/scope";
+import { nowMs } from "#utils/dates";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
@@ -287,7 +288,7 @@ export async function emit<T extends EventName>(
 	const staticEmission = {
 		payload: payload || null,
 		name: eventName,
-		timestamp: Date.now(),
+		timestamp: nowMs(),
 		id,
 		depth: eventStack.length,
 		parentId: eventStack.at(-1)?.id || null,

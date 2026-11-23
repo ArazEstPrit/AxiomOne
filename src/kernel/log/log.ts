@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { LogEntry, LogId, LogMap, LogSink } from "./types.ts";
 import { currentScope } from "#kernel/scope";
+import { nowMs } from "#utils/dates";
 
 const sinks = [] as LogSink[];
 let seq = 0;
@@ -32,7 +33,7 @@ export function log(
 		severity,
 		message,
 		scopeId: currentScope()?.id || null,
-		timestamp: Date.now(),
+		timestamp: nowMs(),
 		seq: nextSeq(),
 		source: "", // TODO
 		logId,

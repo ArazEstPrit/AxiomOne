@@ -118,7 +118,9 @@ function parseArgs<N extends ActionName>(
 	const validate = (def: Argument, val: ArgumentType) =>
 		(def.type == "object" && isObject(val)) ||
 		(def.type == "array" && Array.isArray(val)) ||
-		(def.type == "date" && val instanceof Date) ||
+		(def.type == "date" && val instanceof Temporal.PlainDate) ||
+		(def.type == "datetime" && val instanceof Temporal.PlainDateTime) ||
+		(def.type == "time" && val instanceof Temporal.PlainTime) ||
 		typeof val == def.type
 			? def.validate
 				? def.validate(val as never)
@@ -159,6 +161,8 @@ function parseArgs<N extends ActionName>(
 			case "number":
 			case "boolean":
 			case "date":
+			case "datetime":
+			case "time":
 				out[name] = parse(name, args[name], def);
 				break;
 			case "object":

@@ -2,13 +2,11 @@ import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { describe, it, beforeEach, afterEach } from "node:test";
 import {
 	mkdir,
-	mkdtemp,
 	readdir,
 	rm,
 	stat as nodeStat,
 	writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	FileAlreadyExistsError,
@@ -47,6 +45,7 @@ import {
 	walk,
 	write,
 	writeJson,
+	APP_PATH,
 } from "./fs.ts";
 import { dir, file, ref, DirRef, FileRef } from "./helpers.ts";
 import type { WatchEvent } from "./types.ts";
@@ -65,7 +64,8 @@ describe("Kernel.FS", () => {
 	let root: string;
 
 	beforeEach(async () => {
-		root = await mkdtemp(join(tmpdir(), "kernel-fs-test-"));
+		root = join(APP_PATH, "kernel-fs-test");
+		await ensureDir(root);
 	});
 
 	afterEach(async () => {

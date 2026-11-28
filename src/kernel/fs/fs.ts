@@ -1,5 +1,5 @@
 import { promises as fsp, watch as nodeWatch } from "node:fs";
-import type { Dirent, Stats } from "node:fs";
+import type { Dirent, Stats, WatchListener } from "node:fs";
 import * as nodePath from "node:path";
 import { randomBytes } from "node:crypto";
 import type {
@@ -17,6 +17,7 @@ import {
 	ext,
 	join,
 	normExt,
+	relative,
 	resolve,
 	segments,
 	stem,
@@ -394,6 +395,8 @@ export async function sizeOf(p: string): Promise<number> {
 	return total;
 }
 
+const WATCH_DEBOUNCE_MS = 50;
+
 // TODO when doing a lot of fs operation at the same time (e.g create 2 files,
 // rename one and delete the other at the same time), some events might get lost
 // (for some reason??)
@@ -406,8 +409,8 @@ export async function watch(
 	const known = new Set<string>();
 
 	if (await isDir(root))
-		for await (const entry of walk(root, { recursive }))
-			known.add(entry.path);
+		for await (const entry of walk(root, { recursive, ignore }))
+			known.add(relative(dirname(root), entry.path));
 	else if (await exists(root)) known.add(segments(root).at(-1)!);
 
 	const parentDir = dirname(root);
@@ -428,12 +431,14 @@ export async function watch(
 		}
 	};
 
-	let last: string | null;
-	let lastTime = process.hrtime.bigint();
+	let lastName: string | null;
+	let lastTime = nowMs();
+	let lastTimeout: NodeJS.Timeout | null = null;
 	const watcher = nodeWatch(
 		parentDir,
 		{ recursive: true },
-		async (event, fileName) => {
+		// The event name is so inconsistent we just don't deal with it
+		throttleSameFileName(async (_, fileName) => {
 			if (!fileName) return;
 
 			if (segments(fileName)[0] != segments(root).at(-1)) return;
@@ -448,38 +453,49 @@ export async function watch(
 			)
 				return;
 
-			if (event == "change") {
-				callback({ type: "change", path: fileName });
-				return;
-			}
+			if (nowMs() - lastTime > WATCH_DEBOUNCE_MS) lastName = null;
 
-			// TODO this is ugly
-			if (process.hrtime.bigint() - lastTime > 100000000) last = null;
+			if (lastName) {
+				clearTimeout(lastTimeout!);
+				const oldExists = await exists(join(parentDir, lastName));
+				const newExists = await exists(join(parentDir, fileName));
 
-			if (last) {
-				const oe = await exists(join(parentDir, last));
-				const ne = await exists(join(parentDir, fileName));
-
-				if (!oe && ne) {
+				if (!oldExists && newExists) {
 					callback({
 						type: "rename",
-						from: last,
+						from: lastName,
 						path: fileName,
 					});
-					known.delete(last);
+					known.delete(lastName);
 					known.add(fileName);
-				} else {
-					handle(last);
-					handle(fileName);
+					return;
 				}
-			} else {
-				handle(fileName);
+
+				handle(lastName);
 			}
 
-			last = fileName;
-			lastTime = process.hrtime.bigint();
-		},
+			lastTimeout = setTimeout(() => {
+				handle(fileName);
+			}, WATCH_DEBOUNCE_MS);
+			lastName = fileName;
+			lastTime = nowMs();
+		}),
 	);
 
 	return () => watcher.close();
+}
+
+function throttleSameFileName(
+	fn: WatchListener<string>,
+	ms: number = 1,
+): WatchListener<string> {
+	const lastMsPerFile = new Map<string, number>();
+	return (events, fileName) => {
+		if (!fileName) return;
+
+		if (nowMs() - (lastMsPerFile.get(fileName) || 0) > ms) {
+			lastMsPerFile.set(fileName, nowMs());
+			fn(events, fileName);
+		}
+	};
 }

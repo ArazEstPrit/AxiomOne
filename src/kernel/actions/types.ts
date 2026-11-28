@@ -1,4 +1,4 @@
-import { PlainDate, PlainDateTime, PlainTime } from "#utils/dates";
+import type { PlainDate, PlainDateTime, PlainTime } from "#utils/dates";
 import { ActionError } from "./errors.ts";
 
 /**

@@ -96,6 +96,7 @@ interface BaseEventEmission<
 > extends BaseStaticEventEmission<T> {
 	/** Stop future listeners from being run */
 	stopPropagation: () => void;
+	stopped: boolean;
 	get parent(): EventEmission | null;
 }
 

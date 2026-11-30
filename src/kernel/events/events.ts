@@ -26,7 +26,7 @@ import type {
 	StaticEventEmission,
 } from "./types.ts";
 import { arrMax, mapIncrement, mapPush, runWithTimeout } from "#utils";
-import { begin, currentScopeOf, scopeStackOf, run } from "#kernel/scope";
+import { currentScopeOf, scopeStackOf, run } from "#kernel/scope";
 import { nowMs } from "#utils/dates";
 
 declare module "#kernel/scope" {
@@ -313,33 +313,38 @@ export async function emit<T extends EventName>(
 		)
 		.filter(sameMetaEventId);
 
-	let stopped = false;
-	const emission = {
-		...staticEmission,
-		get parent() {
-			return eventStack.at(-1);
+	await run(
+		"event",
+		`Event: "${eventName}"`,
+		async h => {
+			for (const listener of listeners) {
+				await run(
+					"event-listener",
+					"Listener " + listener.id,
+					() => runListener(listener, h.scope.attributes.event),
+					{ listenerId: listener.id },
+				);
+
+				if (h.scope.attributes.event.stopped) break;
+			}
+			lastEmissionStackMap.set(eventName, [
+				...eventStack,
+				h.scope.attributes.event,
+			]);
 		},
-		stopPropagation() {
-			stopped = true;
+		{
+			event: {
+				...staticEmission,
+				get parent() {
+					return eventStack.at(-1);
+				},
+				stopped: false,
+				stopPropagation() {
+					this.stopped = true;
+				},
+			} as EventEmission,
 		},
-	} as EventEmission;
-
-	using scope = begin("event", `Event: "${eventName}"`, { event: emission });
-
-	for (const listener of listeners) {
-		await run(
-			"event-listener",
-			"Listener " + listener.id,
-			() => runListener(listener, emission),
-			{ listenerId: listener.id },
-		);
-
-		if (stopped) break;
-	}
-
-	scope.end();
-
-	lastEmissionStackMap.set(eventName, [...eventStack, emission]);
+	);
 }
 
 export function getEventNames(): EventName[] {

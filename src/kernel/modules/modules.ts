@@ -15,7 +15,7 @@ import {
 	ModuleValidationError,
 } from "./errors.ts";
 import { APP_PATH, dir, exists, join } from "#kernel/fs";
-import { begin, currentScopeOf, run, setKindAttribute } from "#kernel/scope";
+import { currentScopeOf, run, setKindAttribute } from "#kernel/scope";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
@@ -61,33 +61,35 @@ function setModuleInfo(name: string, update: Partial<ModuleInfo>) {
  */
 export async function setup(): Promise<ModuleRegistrationInfo> {
 	if (currentScopeOf("module-registration")) return null as never;
+	return run(
+		"module-registration",
+		"Module Registration",
+		async () => {
+			const moduleManifests = new Map<string, ModuleManifest>();
 
-	using scope = begin("module-registration", "Module Registration", {
-		modules: {},
-		initOrder: [],
-	});
+			for (const [name, manifest] of await discover()) {
+				if (validate(name, manifest)) {
+					moduleManifests.set(name, manifest);
+				}
+			}
 
-	const moduleManifests = new Map<string, ModuleManifest>();
+			const moduleInits = new Map<string, ModuleInit>();
+			for (const [name, manifest] of moduleManifests) {
+				const init = await load(manifest);
+				if (init) moduleInits.set(name, init);
+			}
 
-	for (const [name, manifest] of await discover()) {
-		if (validate(name, manifest)) {
-			moduleManifests.set(name, manifest);
-		}
-	}
+			for (const [name, init] of moduleInits) {
+				await initialize(name, init);
+			}
 
-	const moduleInits: Map<string, ModuleInit> = new Map();
-	for (const [name, manifest] of moduleManifests) {
-		const init = await load(manifest);
-		if (init) moduleInits.set(name, init);
-	}
-
-	for (const [name, init] of moduleInits) {
-		await initialize(name, init);
-	}
-
-	const r = report();
-	scope.end();
-	return r;
+			return report();
+		},
+		{
+			modules: {},
+			initOrder: [],
+		},
+	);
 }
 
 /**
@@ -98,8 +100,12 @@ export async function setup(): Promise<ModuleRegistrationInfo> {
  * subdirectory name.
  */
 async function discover(): Promise<Map<string, object>> {
-	const directories = await dir(MODULES_PATH).dirs();
 	const output = new Map<string, object>();
+
+	const moduleDir = dir(MODULES_PATH);
+	if (!(await moduleDir.exists())) return output;
+
+	const directories = await dir(MODULES_PATH).dirs();
 
 	for (const dir of directories) {
 		try {

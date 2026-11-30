@@ -53,6 +53,14 @@ export function currentScopeOf<K extends ScopeKind>(
 	);
 }
 
+/**
+ * PLEASE do not use this. `AsyncLocalStorage.enterWith` doesn't work the way we
+ * want with async functions. This leads to the entire system being broken, as
+ * child scopes persist after they are ended, in the parent scope.
+ * I initially set this up because the syntax is prettier than using `run()`,
+ * but, at least right now, it's not working the way we want (at least when
+ * dealing with async stuff).
+ */
 export function begin<K extends ScopeKind>(
 	kind: K,
 	name: string,

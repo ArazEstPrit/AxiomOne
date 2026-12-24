@@ -12,10 +12,12 @@ import {
 	ModuleDiscoveryError,
 	ModuleInitializationError,
 	ModuleLoadError,
+	ModuleSetupError,
 	ModuleValidationError,
 } from "./errors.ts";
 import { APP_PATH, dir, exists, join } from "#kernel/fs";
 import { currentScopeOf, run, setKindAttribute } from "#kernel/scope";
+import { CustomValidationError, InvalidTypeError, s } from "#utils/schema";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
@@ -28,6 +30,18 @@ declare module "#kernel/scope" {
 }
 
 export const MODULES_PATH = join(APP_PATH, "src/modules");
+
+const MANIFEST_SCHEMA = s.object({
+	name: s.string().nonempty(),
+	displayName: s.string().optional(),
+	description: s.string().optional(),
+	entry: s
+		.string()
+		.validate(
+			e => e.endsWith(".ts") || e.endsWith(".js"),
+			"Entrypoint must be TypeScript or JavaScript",
+		),
+});
 
 function setModuleInfo(name: string, update: Partial<ModuleInfo>) {
 	const modules = currentScopeOf("module-registration")!.attributes.modules;
@@ -150,23 +164,27 @@ function validate(
 	dirName: string,
 	manifest: object,
 ): manifest is ModuleManifest {
-	const { name, entry } = manifest as ModuleManifest;
-	let error: ModuleValidationError | null = null;
+	try {
+		const res = MANIFEST_SCHEMA.parse(manifest);
 
-	if (!name || typeof name !== "string")
-		error = new ManifestMissingFieldError(dirName, "name");
-	else if (!entry || typeof entry !== "string")
-		error = new ManifestMissingFieldError(dirName, "entry");
-	else if (name !== dirName)
-		error = new ManifestNameMismatchError(dirName, name);
-	else if (entry && !(entry.endsWith(".ts") || entry.endsWith(".js")))
-		error = new ModuleValidationError(
-			dirName,
-			entry,
-			"Entrypoint must be TypeScript or JavaScript",
-		);
+		if (res.name !== dirName)
+			throw new ManifestNameMismatchError(dirName, res.name);
 
-	if (error) {
+		setModuleInfo(dirName, {
+			success: true,
+			stage: "validation",
+		});
+		return true;
+	} catch (err) {
+		let error: ModuleSetupError;
+		if (err instanceof InvalidTypeError)
+			error = new ManifestMissingFieldError(
+				dirName,
+				err.path as keyof ModuleManifest,
+			);
+		else if (err instanceof CustomValidationError)
+			error = new ModuleValidationError(err.message, dirName);
+		else error = err as ModuleSetupError;
 		setModuleInfo(dirName, {
 			success: false,
 			stage: "validation",
@@ -174,12 +192,6 @@ function validate(
 		});
 		return false;
 	}
-
-	setModuleInfo(dirName, {
-		success: true,
-		stage: "validation",
-	});
-	return true;
 }
 
 /**

@@ -1,9 +1,20 @@
 import type { PlainDate, PlainDateTime, PlainTime } from "#utils/dates";
+import { SchemaValidationError } from "./errors.ts";
 
 export type ValidationPathSegment = string | number;
 
 export type Validator<T> = (value: T) => boolean | void;
 export type Default<T> = T | (() => T);
+
+export type SafeParseResult<T> =
+	| {
+			success: true;
+			result: T;
+	  }
+	| {
+			success: false;
+			error: SchemaValidationError;
+	  };
 
 export type SchemaKind =
 	| "string"
@@ -61,6 +72,7 @@ export interface Schema<
 	readonly metadata: Readonly<M>;
 
 	parse(input: unknown): Output<T, this>;
+	safeParse(input: unknown): SafeParseResult<Output<T, this>>;
 
 	optional(): this & IsOptional;
 	nullable(): this & IsNullable;

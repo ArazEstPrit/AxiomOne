@@ -142,6 +142,21 @@ describe("Kernel.Schema", () => {
 			strictEqual(annotated.metadata.optional, undefined);
 		});
 
+		describe(".safeParse()", () => {
+			it("should return successful parse result", () => {
+				deepStrictEqual(s.string().min(3).safeParse("asd"), {
+					success: true,
+					result: "asd",
+				});
+			});
+
+			it("should return unsuccessful parse error", () => {
+				const res = s.number().min(3).safeParse(2);
+				ok(!res.success);
+				ok(res.error instanceof SchemaValidationError);
+			});
+		});
+
 		describe(".optional()", () => {
 			it("should accept undefined", () => {
 				strictEqual(s.string().optional().parse(undefined), undefined);

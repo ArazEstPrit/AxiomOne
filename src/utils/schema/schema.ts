@@ -102,6 +102,12 @@ function schema<S extends Schema>(
 		metadata: { ...metadata },
 		parse,
 
+		safeParse: input =>
+			trycatch(
+				() => ({ success: true, result: s.parse(input) }),
+				error => ({ success: false, error }),
+			),
+
 		optional: () =>
 			schemaFactory(
 				input =>

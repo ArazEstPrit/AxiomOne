@@ -6,37 +6,20 @@ import {
 	getActionNames,
 	getAllActionInfo,
 	register,
-	resolveAlias,
 } from "./actions.ts";
-import type {
-	ActionDefinition,
-	ItemActionResult,
-	VoidActionResult,
-} from "./types.ts";
+import type { ActionDefinition } from "./types.ts";
 import { deepStrictEqual, ok, strictEqual } from "assert";
 import { initTestGlobal } from "#utils";
-import {
-	ActionError,
-	ActionNotFoundError,
-	RequiredArgumentMissingError,
-} from "./errors.ts";
+import { ActionError, ActionNotFoundError, ArgumentError } from "./errors.ts";
+import { s, SchemaValidationError } from "#utils/schema";
 
 declare module "#kernel/actions" {
 	interface ActionMap {
-		"test:actions:dummy": ActionDefinition<{}, VoidActionResult>;
-		"test:actions:params": ActionDefinition<
-			{ a: number },
-			VoidActionResult
-		>;
-		"test:actions:optional": ActionDefinition<
-			{ a?: number },
-			VoidActionResult
-		>;
-		"test:actions:result": ActionDefinition<{}, ItemActionResult<string>>;
-		"test:actions:async": ActionDefinition<
-			{},
-			Promise<ItemActionResult<number>>
-		>;
+		"test:actions:dummy": ActionDefinition<void, void>;
+		"test:actions:params": ActionDefinition<{ a: number }, void>;
+		"test:actions:optional": ActionDefinition<{ a?: number }, void>;
+		"test:actions:result": ActionDefinition<void, string>;
+		"test:actions:async": ActionDefinition<void, Promise<number>>;
 		"test:actions:object": ActionDefinition<
 			{
 				a: {
@@ -48,14 +31,14 @@ declare module "#kernel/actions" {
 					b?: number;
 				};
 			},
-			VoidActionResult
+			void
 		>;
 		"test:actions:array": ActionDefinition<
 			{
 				a: number[];
 				b?: number[];
 			},
-			VoidActionResult
+			void
 		>;
 		"test:actions:nested": ActionDefinition<
 			{
@@ -64,7 +47,7 @@ declare module "#kernel/actions" {
 					b: number;
 				}[];
 			},
-			VoidActionResult
+			void
 		>;
 	}
 }
@@ -82,8 +65,8 @@ describe("Kernel.Actions", () => {
 		it("should register action", () => {
 			register({
 				name: "test:actions:dummy",
-				arguments: {},
-				returnType: "void",
+				arguments: s.void(),
+				result: s.void(),
 				execute() {},
 			});
 
@@ -101,15 +84,15 @@ describe("Kernel.Actions", () => {
 			register({
 				name: "test:actions:dummy",
 				description: "1",
-				arguments: {},
-				returnType: "void",
+				arguments: s.void(),
+				result: s.void(),
 				execute() {},
 			});
 			register({
 				name: "test:actions:dummy",
 				description: "2",
-				arguments: {},
-				returnType: "void",
+				arguments: s.void(),
+				result: s.void(),
 				execute() {},
 			});
 
@@ -122,8 +105,8 @@ describe("Kernel.Actions", () => {
 			let run = false;
 			register({
 				name: "test:actions:dummy",
-				arguments: {},
-				returnType: "void",
+				arguments: s.void(),
+				result: s.void(),
 				execute() {
 					run = true;
 				},
@@ -136,8 +119,8 @@ describe("Kernel.Actions", () => {
 		it("should handle throwing handler and return error", () => {
 			register({
 				name: "test:actions:dummy",
-				arguments: {},
-				returnType: "void",
+				arguments: s.void(),
+				result: s.void(),
 				execute() {
 					throw "oops";
 				},
@@ -152,8 +135,8 @@ describe("Kernel.Actions", () => {
 		it("should return action result promise if action is async", async () => {
 			register({
 				name: "test:actions:async",
-				arguments: {},
-				returnType: "item",
+				arguments: s.void(),
+				result: s.number(),
 				async execute() {
 					await new Promise<void>(res => setTimeout(res, 300));
 					return 3;
@@ -164,14 +147,15 @@ describe("Kernel.Actions", () => {
 
 			ok(res instanceof Promise);
 			const awaited = await res;
+			ok(awaited.success);
 			strictEqual(awaited.data, 3);
 		});
 
 		it("should return action result", () => {
 			register({
 				name: "test:actions:result",
-				arguments: {},
-				returnType: "item",
+				arguments: s.void(),
+				result: s.string(),
 				execute() {
 					return "lol";
 				},
@@ -194,8 +178,8 @@ describe("Kernel.Actions", () => {
 			let b;
 			register({
 				name: "test:actions:params",
-				arguments: { a: { type: "number" } },
-				returnType: "void",
+				arguments: s.object({ a: s.number() }),
+				result: s.void(),
 				execute(params) {
 					b = params.a;
 				},
@@ -209,8 +193,8 @@ describe("Kernel.Actions", () => {
 			let run = false;
 			register({
 				name: "test:actions:params",
-				arguments: { a: { type: "number" } },
-				returnType: "void",
+				arguments: s.object({ a: s.number() }),
+				result: s.void(),
 				execute() {
 					run = true;
 				},
@@ -218,15 +202,16 @@ describe("Kernel.Actions", () => {
 
 			const res = call("test:actions:params", { a: undefined as any });
 			ok(!run && !res.success);
-			ok(res.error instanceof RequiredArgumentMissingError);
+			ok(res.error instanceof ArgumentError);
+			ok(res.error.cause instanceof SchemaValidationError);
 		});
 
 		it("should not trigger handler if required parameters are invalid", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:params",
-				arguments: { a: { type: "number", validate: val => val > 0 } },
-				returnType: "void",
+				arguments: s.object({ a: s.number().validate(val => val > 0) }),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
@@ -241,14 +226,13 @@ describe("Kernel.Actions", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:optional",
-				arguments: {
-					a: {
-						type: "number",
-						optional: true,
-						validate: val => val > 0,
-					},
-				},
-				returnType: "void",
+				arguments: s.object({
+					a: s
+						.number()
+						.validate(val => val > 0)
+						.optional(),
+				}),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
@@ -263,15 +247,17 @@ describe("Kernel.Actions", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:params",
-				arguments: { a: { type: "number", validate: val => val > 0 } },
-				returnType: "void",
+				arguments: s.object({
+					a: s.number().validate(val => val > 0),
+				}),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
 			});
 
 			// @ts-expect-error
-			call("test:actions:params", { a: "123123" });
+			call("test:actions:params", { a: "asdasd" });
 			call("test:actions:params", { a: 3 });
 			strictEqual(runC, 1);
 		});
@@ -280,15 +266,12 @@ describe("Kernel.Actions", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:params",
-				arguments: {
-					a: {
-						type: "number",
-						validate: () => {
-							throw "oops";
-						},
-					},
-				},
-				returnType: "void",
+				arguments: s.object({
+					a: s.number().validate(() => {
+						throw "oops";
+					}),
+				}),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
@@ -303,26 +286,24 @@ describe("Kernel.Actions", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:array",
-				arguments: {
-					a: {
-						type: "array",
-						items: {
-							type: "number",
-							validate: n => n % 2 == 0 || "Must be even",
-						},
-						validate: arr => arr.length == 2 || "Wrong length",
-					},
-					b: {
-						type: "array",
-						optional: true,
-						items: {
-							type: "number",
-							validate: n => n % 2 == 0 || "Must be even",
-						},
-						validate: arr => arr.length == 2 || "Wrong length",
-					},
-				},
-				returnType: "void",
+				arguments: s.object({
+					a: s
+						.array(
+							s
+								.number()
+								.validate(n => n % 2 == 0, "Must be even"),
+						)
+						.validate(arr => arr.length == 2, "Wrong length"),
+					b: s
+						.array(
+							s
+								.number()
+								.validate(n => n % 2 == 0, "Must be even"),
+						)
+						.validate(arr => arr.length == 2, "Wrong length")
+						.optional(),
+				}),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
@@ -358,37 +339,28 @@ describe("Kernel.Actions", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:object",
-				arguments: {
-					a: {
-						type: "object",
-						validate: ({ a, b }) => (a || 0) + b == 10,
-						fields: {
-							a: {
-								type: "number",
-								validate: n => n % 2 == 0,
-								optional: true,
-							},
-							b: { type: "number", validate: n => n < 5 },
-						},
-					},
-					b: {
-						type: "object",
-						optional: true,
-						validate: ({ a, b }) => a + (b || 0) == 10,
-						fields: {
-							a: {
-								type: "number",
-								validate: n => n % 2 == 0,
-							},
-							b: {
-								type: "number",
-								optional: true,
-								validate: n => n < 5,
-							},
-						},
-					},
-				},
-				returnType: "void",
+				arguments: s.object({
+					a: s
+						.object({
+							a: s
+								.number()
+								.validate(n => n % 2 == 0)
+								.optional(),
+							b: s.number().validate(n => n < 5),
+						})
+						.validate(({ a, b }) => (a || 0) + b == 10),
+					b: s
+						.object({
+							a: s.number().validate(n => n % 2 == 0),
+							b: s
+								.number()
+								.validate(n => n < 5)
+								.optional(),
+						})
+						.validate(({ a, b }) => a + (b || 0) == 10)
+						.optional(),
+				}),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
@@ -442,25 +414,22 @@ describe("Kernel.Actions", () => {
 			let runC = 0;
 			register({
 				name: "test:actions:nested",
-				arguments: {
-					a: {
-						type: "array",
-						validate: a => a.length == 2,
-						items: {
-							type: "object",
-							validate: ({ a, b }) => (a || 0) + b == 10,
-							fields: {
-								a: {
-									type: "number",
-									validate: n => n % 2 == 0,
-									optional: true,
-								},
-								b: { type: "number", validate: n => n < 5 },
-							},
-						},
-					},
-				},
-				returnType: "void",
+				arguments: s.object({
+					a: s
+						.array(
+							s
+								.object({
+									a: s
+										.number()
+										.validate(n => n % 2 == 0)
+										.optional(),
+									b: s.number().validate(n => n < 5),
+								})
+								.validate(({ a, b }) => (a || 0) + b == 10),
+						)
+						.validate(a => a.length == 2),
+				}),
+				result: s.void(),
 				execute() {
 					runC++;
 				},
@@ -517,20 +486,18 @@ describe("Kernel.Actions", () => {
 
 	describe(".getActionInfo()", () => {
 		it("should return action info", () => {
+			// deepStrictEqual doesnt like objects with functions
+			const a = s.object({
+				a: s.number().meta({ title: "A", description: "a" }),
+			});
+			const v = s.void();
+
 			register({
 				name: "test:actions:params",
 				displayName: "params",
-				aliases: ["p"],
 				description: "1",
-				arguments: {
-					a: {
-						type: "number",
-						description: "a",
-						displayName: "A",
-						aliases: ["a"],
-					},
-				},
-				returnType: "void",
+				arguments: a,
+				result: v,
 				execute() {},
 			});
 
@@ -539,17 +506,9 @@ describe("Kernel.Actions", () => {
 			deepStrictEqual(info, {
 				name: "test:actions:params",
 				displayName: "params",
-				aliases: ["p"],
 				description: "1",
-				arguments: {
-					a: {
-						type: "number",
-						description: "a",
-						displayName: "A",
-						aliases: ["a"],
-					},
-				},
-				returnType: "void",
+				arguments: a,
+				result: v,
 			});
 		});
 
@@ -563,19 +522,15 @@ describe("Kernel.Actions", () => {
 			deepStrictEqual(getActionNames(), []);
 			register({
 				name: "test:actions:dummy",
-				arguments: {},
-				returnType: "void",
+				arguments: s.void(),
+				result: s.void(),
 				execute() {},
 			});
 			deepStrictEqual(getActionNames(), ["test:actions:dummy"]);
 			register({
 				name: "test:actions:params",
-				arguments: {
-					a: {
-						type: "number",
-					},
-				},
-				returnType: "void",
+				arguments: s.object({ a: s.number() }),
+				result: s.void(),
 				execute() {},
 			});
 			deepStrictEqual(getActionNames(), [
@@ -588,77 +543,39 @@ describe("Kernel.Actions", () => {
 	describe(".getAllActionInfo()", () => {
 		it("should return registed actions' info", () => {
 			deepStrictEqual(getAllActionInfo(), []);
+			const v = s.void();
 			register({
 				name: "test:actions:dummy",
-				arguments: {},
-				returnType: "void",
+				arguments: v,
+				result: v,
 				execute() {},
 			});
 			deepStrictEqual(getAllActionInfo(), [
 				{
 					name: "test:actions:dummy",
-					arguments: {},
-					returnType: "void",
+					arguments: v,
+					result: v,
 				},
 			]);
+			const o = s.object({ a: s.number() });
 			register({
 				name: "test:actions:params",
-				arguments: {
-					a: {
-						type: "number",
-					},
-				},
-				returnType: "void",
+				arguments: o,
+				result: v,
 				execute() {},
 			});
 			deepStrictEqual(getAllActionInfo(), [
 				{
 					name: "test:actions:dummy",
-					arguments: {},
-					returnType: "void",
+					arguments: v,
+					result: v,
 				},
 				{
 					name: "test:actions:params",
-					arguments: {
-						a: {
-							type: "number",
-						},
-					},
-					returnType: "void",
+					arguments: o,
+					result: v,
 				},
 			]);
-		});
-	});
-
-	describe(".resolveAlias()", () => {
-		beforeEach(() => {
-			register({
-				name: "test:actions:dummy",
-				aliases: ["d"],
-				displayName: "D",
-				arguments: {},
-				returnType: "void",
-				execute() {},
-			});
-		});
-
-		it("should resolve aliases", () => {
-			deepStrictEqual("test:actions:dummy", resolveAlias("d"));
-		});
-
-		it("should resolve display names", () => {
-			deepStrictEqual("test:actions:dummy", resolveAlias("D"));
-		});
-
-		it("should return action name if provided", () => {
-			deepStrictEqual(
-				"test:actions:dummy",
-				resolveAlias("test:actions:dummy"),
-			);
-		});
-
-		it("should return null if no action matches", () => {
-			deepStrictEqual(null, resolveAlias("doesn't exist"));
 		});
 	});
 });

@@ -1,3 +1,5 @@
+import { SchemaValidationError } from "#utils/schema";
+
 export class ActionError extends Error {
 	action: string;
 	constructor(action: string, message: string, cause?: unknown) {
@@ -26,42 +28,10 @@ export class ActionExecutionError extends ActionError {
 }
 
 export class ArgumentError extends ActionError {
-	argument: string;
-	constructor(actionName: string, argument: string, message: string) {
-		super(actionName, message);
+	override cause?: SchemaValidationError;
+	constructor(actionName: string, cause: SchemaValidationError) {
+		super(actionName, cause.message);
 		this.name = "ArgumentError";
-		this.argument = argument;
-	}
-
-	setParent(parentName: string) {
-		this.argument = parentName + "." + this.argument;
-		this.message = this.message.replace(
-			/^Argument "[^"]+"/,
-			`Argument "${this.argument}"`,
-		);
-	}
-}
-
-export class InvalidArgumentError extends ArgumentError {
-	constructor(
-		actionName: string,
-		argument: string,
-		message?: string | false,
-	) {
-		super(
-			actionName,
-			argument,
-			`Argument "${argument}" invalid: ` +
-				(message || "(no validation error provided)"),
-		);
-		this.name = "InvalidArgumentError";
-		if (message) this.cause = message;
-	}
-}
-
-export class RequiredArgumentMissingError extends ArgumentError {
-	constructor(actionName: string, argument: string) {
-		super(actionName, argument, `Argument "${argument}" missing`);
-		this.name = "RequiredArgumentMissingError";
+		this.cause = cause;
 	}
 }

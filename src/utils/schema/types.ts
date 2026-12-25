@@ -31,6 +31,8 @@ export type SchemaKind =
 	| "union"
 	| "unknown"
 	| "null"
+	| "void"
+	| "undefined"
 	| "lazy"
 	| "tuple"
 	| "intersection";
@@ -63,7 +65,9 @@ export type Output<T, S> =
 				: T)
 	| (S extends IsNullable ? null : never);
 
-export type Infer<S extends Schema> = ReturnType<S["parse"]>;
+export type Infer<S extends Schema> = S extends Schema
+	? ReturnType<S["parse"]>
+	: never;
 
 export interface Schema<
 	T = unknown,
@@ -204,25 +208,36 @@ export interface ObjectSchema<S extends Shape> extends Schema<
 	passthrough(): this;
 }
 
-interface ArraySchemaMetadata<T> extends SchemaMetadata<T[]> {
+interface ArraySchemaMetadata<
+	T,
+	S extends Schema = Schema<T>,
+> extends SchemaMetadata<T[]> {
 	readonly kind: "array";
-	readonly item: Schema<T>;
+	readonly item: S;
 	readonly minLength?: number;
 	readonly maxLength?: number;
 }
-export interface ArraySchema<T> extends Schema<T[], ArraySchemaMetadata<T>> {
+
+export interface ArraySchema<T, S extends Schema = Schema<T>> extends Schema<
+	T[],
+	ArraySchemaMetadata<T, S>
+> {
 	min(length: number): this;
 	max(length: number): this;
 	length(length: number): this;
 }
 
-interface RecordSchemaMetadata<T> extends SchemaMetadata<Record<string, T>> {
+interface RecordSchemaMetadata<
+	T,
+	S extends Schema = Schema<T>,
+> extends SchemaMetadata<Record<string, T>> {
 	readonly kind: "record";
-	readonly valueSchema: Schema<T>;
+	readonly valueSchema: S;
 }
-export interface RecordSchema<T> extends Schema<
+
+export interface RecordSchema<T, S extends Schema = Schema<T>> extends Schema<
 	Record<string, T>,
-	RecordSchemaMetadata<T>
+	RecordSchemaMetadata<T, S>
 > {}
 
 // Looks like an object but is really an array
@@ -261,3 +276,138 @@ export interface LazySchema<T> extends Schema<T, LazySchemaMetadata<T>> {}
 type JsonPrimitive = string | number | boolean | null;
 export type JsonValue =
 	JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
+
+export interface UnknownSchema extends Schema<
+	unknown,
+	SchemaMetadata<unknown> & { readonly kind: "unknown" }
+> {}
+
+export interface NullSchema extends Schema<
+	null,
+	SchemaMetadata<null> & { readonly kind: "null" }
+> {}
+
+export interface UndefinedSchema extends Schema<
+	undefined,
+	SchemaMetadata<undefined> & { readonly kind: "undefined" }
+> {}
+
+export interface VoidSchema extends Schema<
+	void,
+	SchemaMetadata<void> & { readonly kind: "void" }
+> {
+	default: never;
+}
+
+// Magic type fuckery
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+type Equals<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type IsUnion<T, U = T> = T extends unknown
+	? [U] extends [T]
+		? false
+		: true
+	: never;
+type Constrain<T, C> = T extends C ? T : never;
+type KindSchema<T, K extends string> = Schema<
+	T,
+	SchemaMetadata<T> & { kind: K }
+>;
+
+export type SchemaOf<T> =
+	Resolve<T> extends infer R ? Constrain<R, Schema<any, any>> : never;
+
+type Resolve<T> =
+	IsAny<T> extends true
+		? Schema<T>
+		: unknown extends T
+			? KindSchema<unknown, "unknown">
+			: [T] extends [never]
+				? never
+				: [T] extends [null]
+					? KindSchema<null, "null">
+					: [T] extends [undefined]
+						? KindSchema<undefined, "undefined">
+						: [T] extends [void]
+							? VoidSchema
+							: BaseSchema<Exclude<T, null | undefined>> &
+									(undefined extends T
+										? IsOptional
+										: unknown) &
+									(null extends T ? IsNullable : unknown);
+
+type BaseSchema<T> =
+	Equals<T, boolean> extends true
+		? BooleanSchema
+		: Equals<T, PlainDateTime> extends true
+			? DateTimeSchema
+			: Equals<T, PlainDate> extends true
+				? DateSchema
+				: Equals<T, PlainTime> extends true
+					? TimeSchema
+					: IsUnion<T> extends true
+						? UnionOrEnum<T>
+						: SingleSchema<T>;
+
+type UnionOrEnum<T> = [T] extends [EnumValue]
+	? string extends T
+		? UnionOf<T>
+		: number extends T
+			? UnionOf<T>
+			: EnumSchema<Constrain<T, EnumValue>>
+	: UnionOf<T>;
+
+type UnionOf<T> = UnionSchema<readonly Member<T>[]>;
+type Member<T> =
+	| (Extract<T, boolean> extends never
+			? never
+			: Equals<Extract<T, boolean>, boolean> extends true
+				? BooleanSchema
+				: LiteralSchema<Constrain<Extract<T, boolean>, boolean>>)
+	| (Exclude<T, boolean> extends infer R
+			? R extends unknown
+				? SingleSchema<R>
+				: never
+			: never);
+
+type SingleSchema<T> = [T] extends [boolean]
+	? LiteralSchema<Constrain<T, boolean>>
+	: [T] extends [string]
+		? {} extends Record<Constrain<T, string>, 1>
+			? StringSchema
+			: LiteralSchema<Constrain<T, string>>
+		: [T] extends [number]
+			? number extends T
+				? NumberSchema
+				: LiteralSchema<Constrain<T, number>>
+			: Equals<T, PlainDateTime> extends true
+				? DateTimeSchema
+				: Equals<T, PlainDate> extends true
+					? DateSchema
+					: Equals<T, PlainTime> extends true
+						? TimeSchema
+						: [T] extends [readonly unknown[]]
+							? ListSchema<Constrain<T, readonly unknown[]>>
+							: [T] extends [object]
+								? string extends keyof T
+									? RecordSchema<T[keyof T]>
+									: ObjectSchema<ShapeOf<T>>
+								: never;
+
+type ListSchema<T extends readonly unknown[]> = number extends T["length"]
+	? ArraySchema<T[number]>
+	: TupleSchema<
+			Constrain<
+				{ -readonly [K in keyof T]: SchemaOf<T[K]> },
+				readonly Schema[]
+			>
+		>;
+
+type ShapeOf<T> = Constrain<
+	{
+		[K in keyof T]-?: SchemaOf<
+			T[K] | ({} extends Pick<T, K> ? undefined : never)
+		>;
+	},
+	Shape
+>;

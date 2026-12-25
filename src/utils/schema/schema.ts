@@ -24,6 +24,7 @@ import type {
 	LiteralValue,
 	EnumSchema,
 	EnumValue,
+	VoidSchema,
 } from "./types.ts";
 import {
 	SchemaValidationError,
@@ -530,6 +531,40 @@ function nullSchema(): Schema<null> {
 	);
 }
 
+function voidSchema(): VoidSchema {
+	// TODO remove default method
+	// the type system already doesn't allow this, but still
+	return schema(
+		input => {
+			if (input !== undefined)
+				throw new InvalidTypeError(
+					"void",
+					receivedType(input),
+					"Expected void",
+				);
+
+			return;
+		},
+		{ kind: "void" },
+	);
+}
+
+function undefinedSchema(): Schema<undefined> {
+	return schema(
+		input => {
+			if (input !== undefined)
+				throw new InvalidTypeError(
+					"undefined",
+					receivedType(input),
+					"Expected undefined",
+				);
+
+			return;
+		},
+		{ kind: "undefined" },
+	);
+}
+
 // We're not allowing modifiers to be passed before changing the shape of the
 // schema. This isn't ideal, but i guess there is no other choice.
 function object<const S extends Shape>(
@@ -830,6 +865,8 @@ export const s = {
 
 	unknown,
 	null: nullSchema,
+	void: voidSchema,
+	undefined: undefinedSchema,
 
 	lazy,
 

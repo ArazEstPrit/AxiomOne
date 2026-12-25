@@ -1,53 +1,46 @@
 import { begin } from "#kernel/scope";
-import { deepFreeze, isObject, trycatch } from "#utils";
+import { deepFreeze } from "#utils";
+import { type Schema, SchemaValidationError } from "#utils/schema";
 import {
+	ActionError,
 	ActionExecutionError,
 	ActionNotFoundError,
 	ArgumentError,
-	InvalidArgumentError,
-	RequiredArgumentMissingError,
 } from "./errors.ts";
 import type {
 	Action,
 	ActionInfo,
 	ActionName,
 	ActionNameWithNoArgs,
-	Argument,
-	Arguments,
+	ActionResultOf,
 	ArgumentsOf,
-	ArgumentType,
-	ResultOf,
 } from "./types.ts";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
-		action: { name: ActionName; args: ArgumentsOf; result: ResultOf };
+		action: { name: ActionName; args: ArgumentsOf; result: ActionResultOf };
 	}
 }
 
 const actionMap = new Map<ActionName, Action>();
-const aliasMap = new Map<string, ActionName>();
 
 export function register<N extends ActionName>(action: Action<N>) {
 	deepFreeze(action);
 	actionMap.set(action.name, action);
-
-	if (action.displayName) aliasMap.set(action.displayName, action.name);
-	action.aliases?.forEach(a => aliasMap.set(a, action.name));
 }
 
 export function call<const N extends ActionName>(
 	actionName: N,
 	rawArgs: ArgumentsOf<N>,
-): ResultOf<N>;
+): ActionResultOf<N>;
 export function call<const N extends ActionNameWithNoArgs>(
 	actionName: N,
 	rawArgs?: ArgumentsOf<N>,
-): ResultOf<N>;
+): ActionResultOf<N>;
 export function call<const N extends ActionName>(
 	actionName: N,
 	input?: ArgumentsOf<N>,
-): ResultOf<N> {
+): ActionResultOf<N> {
 	using h = begin("action", "Action", {
 		name: actionName,
 		args: input!,
@@ -57,19 +50,17 @@ export function call<const N extends ActionName>(
 	try {
 		const action = getAction(actionName);
 
-		const args = parseArgs(
-			action.arguments as Arguments,
-			input || {},
-			actionName,
-		);
+		const args = parseArgs(action.arguments, input, actionName);
 
-		return h.setAttribute("result", executeAction(action, args));
+		return h.setAttribute(
+			"result",
+			executeAction(action, args) as ActionResultOf,
+		) as ActionResultOf<N>;
 	} catch (error) {
 		return h.setAttribute("result", {
-			type: "void",
 			success: false,
-			error: error as ActionNotFoundError | ArgumentError,
-		});
+			error: error as ActionError,
+		}) as ActionResultOf<N>;
 	}
 }
 
@@ -81,111 +72,43 @@ function getAction<N extends ActionName>(actionName: N): Action<N> {
 function executeAction<N extends ActionName>(
 	action: Action<N>,
 	args: ArgumentsOf<N>,
-): ResultOf<N> {
-	const catchError = (err: unknown) => ({
-		type: action.returnType,
-		success: false,
-		error: new ActionExecutionError(action.name, err),
-	});
+): ActionResultOf<N> {
+	const catchError = (err: unknown) =>
+		({
+			success: false,
+			error: new ActionExecutionError(action.name, err),
+		}) as ActionResultOf<N>;
 
-	const formatResult = (data: unknown) => ({
-		type: action.returnType,
-		success: true,
-		data: data,
-	});
+	const formatResult = (data: unknown) =>
+		({
+			success: true,
+			data: data,
+		}) as ActionResultOf<N>;
 
 	try {
 		const output = action.execute(args);
 
 		if (output instanceof Promise)
-			return output.then(formatResult).catch(catchError) as ResultOf<N>;
+			return output
+				.then(formatResult)
+				.catch(catchError) as ActionResultOf<N>;
 
-		return formatResult(output) as ResultOf<N>;
+		return formatResult(output);
 	} catch (err) {
-		return catchError(err) as ResultOf<N>;
+		return catchError(err) as ActionResultOf<N>;
 	}
 }
 
 function parseArgs<N extends ActionName>(
-	argDef: Arguments,
-	args: Record<string, unknown>,
+	argDef: Action<N>["arguments"],
+	args: unknown,
 	actionName: N,
 ): ArgumentsOf<N> {
-	const out = {} as Record<string, unknown>;
-
-	const provided = (val: unknown) => val !== undefined && val !== null;
-
-	const validate = (def: Argument, val: ArgumentType) =>
-		(def.type == "object" && isObject(val)) ||
-		(def.type == "array" && Array.isArray(val)) ||
-		(def.type == "date" && val instanceof Temporal.PlainDate) ||
-		(def.type == "datetime" && val instanceof Temporal.PlainDateTime) ||
-		(def.type == "time" && val instanceof Temporal.PlainTime) ||
-		typeof val == def.type
-			? def.validate
-				? def.validate(val as never)
-				: true
-			: "Wrong Type!";
-
-	const parse = (
-		name: string,
-		val: unknown,
-		def:
-			| Exclude<Argument, Argument<Record<string, unknown>>>
-			| Argument<[]>["items"],
-	) => {
-		if (provided(val)) {
-			const res = trycatch(() =>
-				validate(def as Argument, val as ArgumentType),
-			);
-			if (res === true) return val;
-			else
-				throw new InvalidArgumentError(
-					actionName,
-					name,
-					res as false | string,
-				);
-		}
-
-		if (provided(def.default)) return def.default;
-		else if (!def.optional)
-			throw new RequiredArgumentMissingError(actionName, name);
-
-		return;
-	};
-
-	for (const name of Object.keys(argDef)) {
-		const def = argDef[name]!;
-		switch (def.type) {
-			case "string":
-			case "number":
-			case "boolean":
-			case "date":
-			case "datetime":
-			case "time":
-				out[name] = parse(name, args[name], def);
-				break;
-			case "object":
-				try {
-					parse(name, args[name], def);
-					out[name] = parseArgs(
-						(def as Argument<{}>).fields,
-						args[name] as Record<string, unknown>,
-						actionName,
-					);
-				} catch (err) {
-					if (err instanceof ArgumentError) err.setParent(name);
-					throw err;
-				}
-				break;
-			case "array":
-				(args[name] as unknown[])?.forEach((e, i) =>
-					parse(name + "[" + i + "]", e, (def as Argument<[]>).items),
-				);
-				out[name] = parse(name, args[name], def);
-		}
+	try {
+		return (argDef as Schema<ArgumentsOf<N>>).parse(args);
+	} catch (error) {
+		throw new ArgumentError(actionName, error as SchemaValidationError);
 	}
-	return out;
 }
 
 export function getActionInfo<N extends ActionName>(
@@ -197,11 +120,10 @@ export function getActionInfo<N extends ActionName>(
 	const info = {
 		name: action.name,
 		arguments: action.arguments,
-		returnType: action.returnType,
+		result: action.result,
 	} as Record<string, unknown>;
 	if (action.displayName) info.displayName = action.displayName;
 	if (action.description) info.description = action.description;
-	if (action.aliases) info.aliases = action.aliases;
 
 	return deepFreeze(info) as ActionInfo<N>;
 }
@@ -214,14 +136,7 @@ export function getAllActionInfo(): ActionInfo[] {
 	return getActionNames().map(a => getActionInfo(a)!);
 }
 
-export function resolveAlias(alias: string): ActionName | null {
-	return actionMap.has(alias as ActionName)
-		? (alias as ActionName)
-		: aliasMap.get(alias) || null;
-}
-
 export function __resetState(): void {
 	if (!__test?.active) throw new Error("Not in a testing environment!");
 	actionMap.clear();
-	aliasMap.clear();
 }

@@ -10,6 +10,7 @@ import type {
 import { randomUUID } from "crypto";
 import { ParentScopeEndError } from "./errors.ts";
 import { log } from "#kernel/log";
+import { assertTestGlobal } from "#utils/test";
 
 declare module "#kernel/log" {
 	export interface LogMap {
@@ -202,5 +203,7 @@ function createHandle<K extends ScopeKind>(scope: Scope<K>): ScopeHandle<K> {
 }
 
 export function __resetState() {
+	assertTestGlobal();
+
 	storage.disable();
 }

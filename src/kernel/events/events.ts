@@ -28,6 +28,7 @@ import type {
 import { arrMax, mapIncrement, mapPush, runWithTimeout } from "#utils";
 import { currentScopeOf, scopeStackOf, run } from "#kernel/scope";
 import { nowMs } from "#utils/dates";
+import { assertTestGlobal } from "#utils/test";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
@@ -355,7 +356,7 @@ export function getEventNames(): EventName[] {
 }
 
 export function __resetState(): void {
-	if (!__test?.active) throw new Error("Not in a testing environment!");
+	assertTestGlobal();
 
 	listenerMap.clear();
 	wildcardIndex.clear();

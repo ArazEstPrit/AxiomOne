@@ -9,7 +9,7 @@ import {
 } from "./actions.ts";
 import type { ActionDefinition } from "./types.ts";
 import { deepStrictEqual, ok, strictEqual } from "assert";
-import { initTestGlobal } from "#utils";
+import { initTestGlobal } from "#utils/test";
 import { ActionError, ActionNotFoundError, ArgumentError } from "./errors.ts";
 import { s, SchemaValidationError } from "#utils/schema";
 

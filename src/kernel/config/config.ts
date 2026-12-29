@@ -1,6 +1,7 @@
 import { APP_PATH, file, join } from "#kernel/fs";
 import { freezeCopy, isPlainObject, trycatch } from "#utils";
 import type { Schema, SchemaMetadata, Shape } from "#utils/schema";
+import { assertTestGlobal } from "#utils/test";
 import { ConfigError, ConfigFieldError, ConfigFileError } from "./errors.ts";
 import type {
 	CheckConfigSchema,
@@ -59,7 +60,7 @@ export function getConfigDefinitions(): Readonly<ConfigDefinition> {
 }
 
 export function __resetState() {
-	if (!__test?.active) throw new Error("Not in a testing environment!");
+	assertTestGlobal();
 
 	definitions.clear();
 	values.clear();

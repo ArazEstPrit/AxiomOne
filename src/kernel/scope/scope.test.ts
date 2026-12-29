@@ -1,4 +1,4 @@
-import { initTestGlobal } from "#utils";
+import { initTestGlobal } from "#utils/test";
 import { before, beforeEach, describe, it } from "node:test";
 import {
 	__resetState,

@@ -7,7 +7,7 @@ import {
 	getConfigField,
 	loadConfig,
 } from "./config.ts";
-import { backupPath, initTestGlobal, restorePath } from "#utils";
+import { backupPath, initTestGlobal, restorePath } from "#utils/test";
 import { file } from "#kernel/fs";
 import { deepStrictEqual, ok, strictEqual, throws } from "assert";
 import { ConfigFieldError } from "./errors.ts";

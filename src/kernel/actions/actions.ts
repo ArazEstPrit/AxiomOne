@@ -1,6 +1,7 @@
 import { begin } from "#kernel/scope";
 import { deepFreeze } from "#utils";
 import { type Schema, SchemaValidationError } from "#utils/schema";
+import { assertTestGlobal } from "#utils/test";
 import {
 	ActionError,
 	ActionExecutionError,
@@ -139,6 +140,7 @@ export function getAllActionInfo(): ActionInfo[] {
 }
 
 export function __resetState(): void {
-	if (!__test?.active) throw new Error("Not in a testing environment!");
+	assertTestGlobal();
+
 	actionMap.clear();
 }

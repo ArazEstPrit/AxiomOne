@@ -32,7 +32,8 @@ import {
 	EventListenerError,
 	EventListenerTimeoutError,
 } from "./errors.ts";
-import { initTestGlobal, nCr } from "#utils";
+import { nCr } from "#utils";
+import { initTestGlobal } from "#utils/test";
 
 declare module "#kernel/events" {
 	interface EventMap {

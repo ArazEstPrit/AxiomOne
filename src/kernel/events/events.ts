@@ -1,5 +1,4 @@
 import { randomUUID } from "crypto";
-import { getCallSites } from "util";
 import {
 	EventEmissionRecursionError,
 	EventListenerError,
@@ -7,25 +6,22 @@ import {
 } from "./errors.ts";
 import type {
 	EmissionOrigin,
-	EventBusBuilder,
-	EventBusMetrics,
+	EventListenerBuilder,
 	EventEmission,
 	EventHandler,
 	EventKey,
 	EventListener,
 	EventListenerOptions,
-	EventMetrics,
 	EventName,
 	EventPayload,
 	EventSubscription,
 	EventWildcard,
 	EventWithoutPayload,
-	ListenerMetrics,
 	PossibleKeys,
 	ResolveWildcard,
 	StaticEventEmission,
 } from "./types.ts";
-import { arrMax, mapIncrement, mapPush, runWithTimeout } from "#utils";
+import { arrMax, getCaller, runWithTimeout } from "#utils";
 import { currentScopeOf, scopeStackOf, run } from "#kernel/scope";
 import { nowMs } from "#utils/dates";
 import { assertTestGlobal } from "#utils/test";
@@ -53,20 +49,19 @@ const wildcardIndex = new Map<EventWildcard, Set<EventName>>([
 // an infinite loop. (TODO: find a better way)
 const lastEmissionStackMap = new Map<EventName, EventEmission[]>();
 
-const listenerErrorMap = new Map<string, EventListenerError[]>();
-const counterMap = new Map<string, number>();
-
 export function listen<T extends EventKey>(
 	eventKey: T,
 	handler: EventHandler<T>,
 	options?: EventListenerOptions<T>,
 ): EventSubscription;
-export function listen<T extends EventKey>(eventKey: T): EventBusBuilder<T>;
+export function listen<T extends EventKey>(
+	eventKey: T,
+): EventListenerBuilder<T>;
 export function listen(
 	eventKey: EventKey,
 	handler?: EventHandler<EventKey>,
 	options: EventListenerOptions<EventKey> = {},
-): EventSubscription | EventBusBuilder {
+): EventSubscription | EventListenerBuilder {
 	if (!handler) return build(eventKey);
 
 	const id = randomUUID();
@@ -75,7 +70,7 @@ export function listen(
 		handler,
 		id,
 		options,
-		source: getSource(),
+		source: getCaller(true),
 	};
 
 	listenerMap.set(id, listener);
@@ -98,10 +93,14 @@ export function listen(
 	};
 }
 
-export function build<T extends EventKey>(eventKey: T): EventBusBuilder<T> {
+// Unlike the schema builders which returns a new builder object, this mutates
+// the original builder.
+export function build<T extends EventKey>(
+	eventKey: T,
+): EventListenerBuilder<T> {
 	const options = {} as EventListenerOptions<T>;
 
-	const fluent: EventBusBuilder<T> = {
+	const fluent: EventListenerBuilder<T> = {
 		once: () => ((options.once = true), fluent),
 		sticky: () => ((options.sticky = true), fluent),
 		priority: level => ((options.priority = level), fluent),
@@ -264,7 +263,7 @@ export async function emit<T extends EventName>(
 
 	const origin: EmissionOrigin = parentListenerId
 		? { type: "listener", listenerId: parentListenerId }
-		: { source: getSource(), type: "direct" };
+		: { source: getCaller(), type: "direct" };
 
 	const originatesFromSameListener = (e: StaticEventEmission) =>
 		e.origin.type == "listener" &&
@@ -298,8 +297,6 @@ export async function emit<T extends EventName>(
 		parentId: eventStack.at(-1)?.id || null,
 		origin,
 	} as StaticEventEmission;
-
-	mapIncrement(counterMap, eventName);
 
 	const sameMetaEventId = (l: EventListener) =>
 		!(
@@ -362,8 +359,6 @@ export function __resetState(): void {
 	wildcardIndex.clear();
 	wildcardIndex.set("*", new Set());
 
-	counterMap.clear();
-	listenerErrorMap.clear();
 	lastEmissionStackMap.clear();
 }
 
@@ -400,62 +395,6 @@ function updateWildcardIndex(name: EventKey): void {
 		});
 }
 
-export function getMetrics(): EventBusMetrics {
-	const listeners = getListeners("*", { resolveWildcard: true });
-	return {
-		emissionCount: getEventNames()
-			.map(n => counterMap.get(n) || 0)
-			.reduce((acc, curr) => acc + curr, 0),
-		listenerCount: listeners.length,
-		errors: listenerErrorMap.values().toArray().flat(),
-		events: getEventNames().reduce(
-			(acc, name) => {
-				(acc[name] as EventMetrics) = getEventMetrics(name)!;
-				return acc;
-			},
-			{} as EventBusMetrics["events"],
-		),
-		listeners: listeners.reduce(
-			(acc, listener) => {
-				acc[listener.id] = getListenerMetrics(listener);
-				return acc;
-			},
-			{} as EventBusMetrics["listeners"],
-		),
-	};
-}
-
-export function getEventMetrics<T extends EventName>(name: T): EventMetrics<T> {
-	const listeners = getListeners(name, { resolveWildcard: true });
-	return {
-		name,
-		emissionCount: counterMap.get(name) || 0,
-		listenerCount: listeners.length,
-		listeners: listeners,
-	};
-}
-
-export function getListenerMetrics(id: string): ListenerMetrics | null;
-export function getListenerMetrics(listener: EventListener): ListenerMetrics;
-export function getListenerMetrics(
-	listenerOrId: EventListener | string,
-): ListenerMetrics | null {
-	const listener =
-		typeof listenerOrId == "string"
-			? listenerMap.get(listenerOrId)
-			: listenerOrId;
-	return listener
-		? {
-				id: listener.id,
-				key: listener.key,
-				options: listener.options as EventListenerOptions,
-				runCount: counterMap.get(listener.id)!,
-				source: listener.source,
-				errors: listenerErrorMap.get(listener.id) || [],
-			}
-		: null;
-}
-
 async function runListener<T extends EventKey>(
 	listener: EventListener<T>,
 	emission: EventEmission<ResolveWildcard<T>>,
@@ -479,7 +418,6 @@ async function runListener<T extends EventKey>(
 		}
 
 		emit("event-bus:listener-error", error);
-		mapPush(listenerErrorMap, listener.id, error);
 	};
 
 	try {
@@ -501,22 +439,4 @@ async function runListener<T extends EventKey>(
 	} catch (err) {
 		handleError(err);
 	}
-
-	mapIncrement(counterMap, listener.id);
-}
-
-// TODO: The correct call site is the first one in the array which isn't in
-// this file. Instead of hardcoding indices like this, we can just find the
-// first call site from a different file
-function getSource(): string {
-	const callSites = getCallSites();
-	// When creating a listener using the builder, the correct call site is at
-	// index 3 instead of 2, and index 2 points inside the build function
-	const callSite =
-		callSites[2]?.scriptId == callSites[0]?.scriptId
-			? callSites[3]
-			: callSites[2];
-	if (!callSite) return "";
-
-	return callSite.scriptName + ":" + callSite.lineNumber;
 }

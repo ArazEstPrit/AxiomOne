@@ -1,3 +1,5 @@
+import { getCallSites } from "util";
+
 export function arrMax<T>(arr: T[], map: (a: T) => number): T | null {
 	let val = null;
 	let max = Number.NEGATIVE_INFINITY;
@@ -10,18 +12,6 @@ export function arrMax<T>(arr: T[], map: (a: T) => number): T | null {
 	}
 
 	return val!;
-}
-
-export function mapIncrement(map: Map<unknown, number>, key: unknown) {
-	map.set(key, (map.get(key) || 0) + 1);
-}
-
-export function mapPush(
-	map: Map<unknown, unknown[]>,
-	key: unknown,
-	item: unknown,
-) {
-	map.set(key, (map.get(key) || []).concat(item));
 }
 
 export function fac(n: number): number {
@@ -82,10 +72,6 @@ export function isPlainObject(
 	return proto === Object.prototype || proto === null;
 }
 
-export function isObject(obj: unknown): obj is object {
-	return typeof obj === "object" && !Array.isArray(obj) && obj !== null;
-}
-
 export function trycatch<T, U>(
 	tryFn: () => T,
 	catchFn: (err: unknown) => U = err => err as U,
@@ -111,3 +97,16 @@ export function pad(n: number, len = 2): string {
 }
 export const escapeRegExp = (s: string): string =>
 	s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// ignoreCurrentFile needed for uses like in event bus
+export function getCaller(ignoreCurrentFile: boolean = false): string {
+	// the first item is this function, so we ignore it
+	// the second item is the caller of getCaller()
+	const [_, origin, ...callSites] = getCallSites();
+	const callSite = ignoreCurrentFile
+		? callSites.find(s => s.scriptId !== origin?.scriptId)
+		: callSites[0];
+	if (!callSite) return "unknown";
+
+	return callSite.scriptName + ":" + callSite.lineNumber;
+}

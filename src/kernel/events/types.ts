@@ -1,4 +1,4 @@
-import { EventBusError, EventListenerError } from "./errors.ts";
+import { EventListenerError } from "./errors.ts";
 
 /**
  * Maps event names to payload types. All events must exist within the
@@ -155,60 +155,7 @@ export type EventListener<T extends EventKey = EventKey> = {
 	[K in EventKey]: BaseEventListener<K>;
 }[T];
 
-export interface EventBusMetrics {
-	emissionCount: number;
-
-	/** Currently active listeners across all events */
-	listenerCount: number;
-
-	/** All errors */
-	errors: EventBusError[];
-
-	/** Per-event stats */
-	events: {
-		[K in EventName]: EventMetrics<K>;
-	};
-
-	/** Per-listener stats */
-	listeners: Record<string, ListenerMetrics>;
-}
-
-export interface EventMetrics<T extends EventName = EventName> {
-	/** Event name */
-	name: T;
-
-	emissionCount: number;
-
-	/** Active listeners for this event */
-	listenerCount: number;
-
-	/**
-	 * Listener for this event. Some listeners may appear under multiple
-	 * events due to their use of wildcards.
-	 */
-	listeners: EventListener<PossibleKeys<T>>[];
-}
-
-export interface ListenerMetrics<T extends EventKey = EventKey> {
-	/** Listener id */
-	id: string;
-
-	/** Listener event key */
-	key: T;
-
-	runCount: number;
-
-	/** Listener options */
-	options: EventListenerOptions<T>;
-
-	/** Listener source */
-	source: string;
-
-	/** Errors thrown by this listener */
-	errors: EventListenerError[];
-}
-
-export interface EventBusBuilder<T extends EventKey = EventKey> {
+export interface EventListenerBuilder<T extends EventKey = EventKey> {
 	once(): this;
 	sticky(): this;
 	priority(level: number): this;

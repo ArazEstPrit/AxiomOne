@@ -16,9 +16,6 @@ import {
 	getLast,
 	RECURSION_LIMIT,
 	getEventNames,
-	getListenerMetrics,
-	getEventMetrics,
-	getMetrics,
 } from "./events.ts";
 import {
 	strictEqual,
@@ -762,76 +759,6 @@ describe("Kernel.Events", () => {
 				"test:event-bus:wild:a",
 				"test:event-bus:wild:b",
 			]);
-		});
-	});
-
-	describe(".getMetrics()", () => {
-		it("should return metrics", async () => {
-			const id = listen("test:event-bus:dummy", () => {}).id;
-			await emit("test:event-bus:dummy");
-			const metrics = getMetrics();
-			ok(metrics);
-			strictEqual(metrics.emissionCount, 2); // +1 for new-listener
-			strictEqual(metrics.listenerCount, 1);
-			deepStrictEqual(metrics.errors, []);
-			deepStrictEqual(Object.keys(metrics.listeners), [id]);
-			deepStrictEqual(Object.keys(metrics.events), [
-				"test:event-bus:dummy",
-				"event-bus:new-listener",
-			]);
-		});
-
-		it("should stay consistent with getEventNames and getListeners", async () => {
-			listen("test:event-bus:dummy", () => {}).id;
-			listen("test:event-bus:wild:b", () => {}).id;
-			await emit("test:event-bus:dummy");
-			await emit("test:event-bus:wild:a");
-			const metrics = getMetrics();
-			ok(metrics);
-			deepStrictEqual(
-				Object.keys(metrics.listeners),
-				getListeners("*", { resolveWildcard: true }).map(l => l.id),
-			);
-			deepStrictEqual(Object.keys(metrics.events), getEventNames());
-		});
-	});
-
-	describe(".getEventMetrics()", () => {
-		it("should return metrics for an event", async () => {
-			const id = listen("test:event-bus:dummy", () => {}).id;
-			await emit("test:event-bus:dummy");
-			const metrics = getEventMetrics("test:event-bus:dummy");
-			ok(metrics);
-			strictEqual(metrics.name, "test:event-bus:dummy");
-			strictEqual(metrics.emissionCount, 1);
-			strictEqual(metrics.listenerCount, 1);
-			deepStrictEqual(metrics.listeners, [getListener(id)]);
-		});
-	});
-
-	describe(".getListenerMetrics()", () => {
-		it("should return metrics by id", async () => {
-			const id = listen("test:event-bus:dummy", () => {}, {
-				priority: 3,
-			}).id;
-			await emit("test:event-bus:dummy");
-			const metrics = getListenerMetrics(id);
-			ok(metrics);
-			strictEqual(metrics.id, id);
-			strictEqual(metrics.key, "test:event-bus:dummy");
-			strictEqual(metrics.runCount, 1);
-			strictEqual(metrics.options.priority, 3);
-			deepStrictEqual(metrics.errors, []);
-		});
-
-		it("should return metrics by listener", async () => {
-			const id = listen("test:event-bus:dummy", () => {}, {}).id;
-			const metrics = getListenerMetrics(getListener(id)!);
-			ok(metrics);
-		});
-
-		it("should return null if the listener does not exist", () => {
-			strictEqual(getListenerMetrics("1234"), null);
 		});
 	});
 });

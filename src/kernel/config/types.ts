@@ -1,84 +1,45 @@
+import type { PlainDate, PlainDateTime, PlainTime } from "#utils/dates";
+import type { HasDefault, Infer, Schema } from "#utils/schema";
+
 export interface ConfigMap {}
 
-export type Config = ConfigMap;
+export type Config = Required<ConfigMap>;
 
-export type HasNoDivider<T extends string> = T extends `${string}/${string}`
-	? never
-	: T;
+export type ConfigField = keyof Config;
 
-// Standalone group keys are ignored
-type isStandaloneGroup<G extends keyof ConfigMap> = keyof ConfigMap &
-	`${G}/${string}` extends never
-	? never
-	: G;
+export type ConfigDefinition = Record<ConfigField, Schema>;
 
-type StandaloneGroups = {
-	[K in keyof ConfigMap]: isStandaloneGroup<K>;
-}[keyof ConfigMap];
-
-export type ConfigField = Exclude<keyof ConfigMap, StandaloneGroups>;
-
-type AddGroup<T extends string> = T extends `${infer A}/${infer B}`
-	? T extends `${HasNoDivider<A>}/${B}`
-		? A
-		: AddGroup<A>
-	: never;
-
-export type ConfigGroup = AddGroup<ConfigField>;
-
-type ConfigFieldValue = string | number | boolean;
-
-interface BaseConfigDefinition<T> {
-	displayName?: string;
-	description?: string;
-	placeholder?: string;
-	default: T;
-	validate?: (val: T) => boolean | string;
+type MissingDefaults<S, Path extends string = ""> = S extends {
+	readonly metadata: { readonly kind: "object"; readonly shape: infer Shape };
 }
+	? {
+			[K in keyof Shape & string]: MissingDefaults<
+				Shape[K],
+				Path extends "" ? K : `${Path}.${K}`
+			>;
+		}[keyof Shape & string]
+	: S extends HasDefault
+		? never
+		: Path extends ""
+			? "(the schema itself)"
+			: Path;
 
-interface StringConfigDefinition extends BaseConfigDefinition<string> {
-	type: "string";
-}
+export type CheckConfigSchema<F extends ConfigField, S extends Schema> = [
+	MissingDefaults<S>,
+] extends [never]
+	? [Infer<S>] extends [Config[F]]
+		? unknown
+		: `schema does not match ConfigMap entry: ${F}`
+	: `missing .default() on: ${MissingDefaults<S>}`;
 
-interface NumberConfigDefinition extends BaseConfigDefinition<number> {
-	type: "number";
-}
+// Instead of just using never, we can use string literals with type error messages for better dx
+// I should probably do this everywhere else TODO
 
-interface BooleanConfigDefinition extends BaseConfigDefinition<boolean> {
-	type: "boolean";
-}
-
-type SelectConfigDefinition<T extends ConfigFieldValue | ConfigFieldValue[]> =
-	BaseConfigDefinition<T> & {
-		type: "select";
-		options: {
-			value: T extends Array<infer A> ? A : T;
-			displayName: string;
-			description?: string;
-		}[];
-	} & (T extends Array<unknown> ? { multiple: true } : { multiple?: false });
-
-// TODO time/dates?
-type ConfigFieldDefinition<
-	T extends ConfigFieldValue | ConfigFieldValue[] = ConfigFieldValue,
-> =
-	| (T extends string
-			? StringConfigDefinition
-			: T extends number
-				? NumberConfigDefinition
-				: T extends boolean
-					? BooleanConfigDefinition
-					: never)
-	| SelectConfigDefinition<T>;
-
-export type ConfigDefinitionFor<F extends ConfigField> = ConfigFieldDefinition<
-	ConfigMap[F]
->;
-
-export type ConfigDefinitionForGroup<G extends ConfigGroup> = {
-	[
-		K in ConfigField as K extends `${G}/${infer F}` ? F : never
-	]: ConfigDefinitionFor<K>;
-};
-
-export type ConfigDefinition = { [K in ConfigField]: ConfigDefinitionFor<K> };
+export type ConfigInput<T> = T extends
+	readonly unknown[] | PlainDate | PlainDateTime | PlainTime
+	? T
+	: T extends object
+		? string extends keyof T
+			? T
+			: { [K in keyof T]?: ConfigInput<T[K]> }
+		: T;

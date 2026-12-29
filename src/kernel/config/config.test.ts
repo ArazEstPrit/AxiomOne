@@ -6,25 +6,38 @@ import {
 	getConfigDefinitions,
 	getConfigField,
 	loadConfig,
-	setConfigField,
 } from "./config.ts";
 import { backupPath, initTestGlobal, restorePath } from "#utils";
 import { file } from "#kernel/fs";
-import { deepStrictEqual, doesNotThrow, ok, throws } from "assert";
-import {
-	ConfigFieldMultipleOptionsError,
-	ConfigFieldNotAnOptionError,
-	ConfigFieldTypeError,
-	InvalidConfigFieldError,
-} from "./errors.ts";
+import { deepStrictEqual, ok, strictEqual, throws } from "assert";
+import { ConfigFieldError } from "./errors.ts";
+import { s, type Infer } from "#utils/schema";
+
+const CONFIG = s.object({
+	a: s
+		.string()
+		.default("a")
+		.validate(a => a != "asd"),
+	b: s
+		.number()
+		.default(0)
+		.validate(b => b % 2 == 0),
+	c: s.boolean().default(false),
+	d: s.array(s.enum(["a", "b", "c"])).default([]),
+	e: s.enum(["a", "b", "c"]).default("a"),
+	n: s
+		.object({ x: s.number().default(1), y: s.number().default(2) })
+		.validate(n => n.x < n.y),
+});
+
+const OTHER = s.object({ flag: s.boolean().default(false) });
+
+const DEFAULTS = { a: "a", b: 0, c: false, d: [], e: "a", n: { x: 1, y: 2 } };
 
 declare module "#kernel/config" {
 	export interface ConfigMap {
-		"test/a": string;
-		"test/b": number;
-		"test/c": boolean;
-		"test/d": string[];
-		"test/e": string;
+		test: Infer<typeof CONFIG>;
+		other: Infer<typeof OTHER>;
 	}
 }
 
@@ -42,203 +55,91 @@ describe("Kernel.Config", () => {
 		__resetState();
 	});
 
+	describe(".defineConfig()", () => {
+		it("should register the schema", () => {
+			defineConfig("test", CONFIG);
+
+			ok("test" in getConfigDefinitions());
+		});
+
+		it("should make the defaults available immediately", () => {
+			defineConfig("test", CONFIG);
+
+			deepStrictEqual(getConfigField("test"), DEFAULTS);
+		});
+
+		it("should reject a schema with a missing default", () => {
+			const bad = s.object({ a: s.string() });
+
+			// @ts-expect-error
+			throws(() => defineConfig("test", bad));
+		});
+	});
+
 	describe(".loadConfig()", () => {
 		beforeEach(() => {
-			defineConfig("test", {
-				a: {
-					type: "string",
-					default: "a",
-					validate: a => a != "asd",
-				},
-				b: {
-					type: "number",
-					default: 0,
-					validate: a => a % 2 == 0,
-				},
-				c: { type: "boolean", default: false },
-				d: {
-					type: "select",
-					default: [],
-					multiple: true,
-					options: [
-						{ value: "a", displayName: "a" },
-						{ value: "b", displayName: "b" },
-						{ value: "c", displayName: "c" },
-					],
-				},
-				e: {
-					type: "select",
-					default: "a",
-					options: [
-						{ value: "a", displayName: "a" },
-						{ value: "b", displayName: "b" },
-						{ value: "c", displayName: "c" },
-					],
-				},
-			});
+			defineConfig("test", CONFIG);
 		});
 
 		it("should read the config.json file", async () => {
 			await file(CONFIG_PATH).writeJson({
-				"test/a": "b",
-				"test/b": 122,
-				"test/c": true,
-				"test/d": ["a", "b"],
+				test: { a: "b", b: 122, c: true, d: ["a", "b"] },
 			});
 
-			const errors = await loadConfig();
-
-			deepStrictEqual(errors, []);
+			deepStrictEqual(await loadConfig(), []);
+			deepStrictEqual(getConfigField("test"), {
+				a: "b",
+				b: 122,
+				c: true,
+				d: ["a", "b"],
+				e: "a",
+				n: { x: 1, y: 2 },
+			});
 		});
 
-		it("should return all errors", async () => {
+		it("should report an invalid entry and use its defaults", async () => {
 			await file(CONFIG_PATH).writeJson({
-				"test/a": "asd",
-				"test/c": "lol",
-				"test/d": ["d"],
+				test: { a: "asd", b: 2, c: "lol", d: ["d"] },
 			});
 
 			const errors = await loadConfig();
 
-			ok(
-				errors.some(e => e instanceof InvalidConfigFieldError) &&
-					errors.some(e => e instanceof ConfigFieldTypeError) &&
-					errors.some(e => e instanceof ConfigFieldNotAnOptionError),
-			);
+			strictEqual(errors.length, 1);
+			ok(errors[0] instanceof ConfigFieldError);
+			deepStrictEqual(getConfigField("test"), DEFAULTS);
 		});
-	});
 
-	describe(".defineConfig()", () => {
-		it("should resolve field name to group", () => {
-			defineConfig("test", {
-				a: {
-					type: "string",
-					default: "a",
-					validate: a => a != "asd",
-				},
-				b: {
-					type: "number",
-					default: 0,
-					validate: a => a % 2 == 0,
-				},
-				c: { type: "boolean", default: false },
-				d: {
-					type: "select",
-					default: [],
-					multiple: true,
-					options: [
-						{ value: "a", displayName: "a" },
-						{ value: "b", displayName: "b" },
-						{ value: "c", displayName: "c" },
-					],
-				},
-				e: {
-					type: "select",
-					default: "a",
-					options: [
-						{ value: "a", displayName: "a" },
-						{ value: "b", displayName: "b" },
-						{ value: "c", displayName: "c" },
-					],
-				},
+		it("should fill in the rest of a nested object", async () => {
+			await file(CONFIG_PATH).writeJson({ test: { n: { x: 0 } } });
+
+			deepStrictEqual(await loadConfig(), []);
+			deepStrictEqual(getConfigField("test").n, { x: 0, y: 2 });
+		});
+
+		it("should run validators on nested objects", async () => {
+			await file(CONFIG_PATH).writeJson({ test: { n: { x: 5 } } });
+
+			strictEqual((await loadConfig()).length, 1);
+		});
+
+		it("should keep other entries when one is invalid", async () => {
+			defineConfig("other", OTHER);
+			await file(CONFIG_PATH).writeJson({
+				test: { a: "asd" },
+				other: { flag: true },
 			});
 
-			const defs = getConfigDefinitions();
-
-			ok(
-				defs["test/a"] &&
-					defs["test/b"] &&
-					defs["test/c"] &&
-					defs["test/d"] &&
-					defs["test/e"],
-			);
-		});
-	});
-
-	describe(".setConfigField()", () => {
-		beforeEach(() => {
-			//@ts-expect-error
-			defineConfig("test", {
-				a: {
-					type: "string",
-					default: "a",
-					validate: a => a != "asd",
-				},
-				d: {
-					type: "select",
-					default: [],
-					multiple: true,
-					options: [
-						{ value: "a", displayName: "a" },
-						{ value: "b", displayName: "b" },
-						{ value: "c", displayName: "c" },
-					],
-				},
-				e: {
-					type: "select",
-					default: "a",
-					options: [
-						{ value: "a", displayName: "a" },
-						{ value: "b", displayName: "b" },
-						{ value: "c", displayName: "c" },
-					],
-				},
-			});
+			strictEqual((await loadConfig()).length, 1);
+			strictEqual(getConfigField("other").flag, true);
 		});
 
-		it("should set the value if valid", () => {
-			setConfigField("test/a", "fghj");
+		it("should drop values removed from the file", async () => {
+			await file(CONFIG_PATH).writeJson({ test: { a: "b" } });
+			await loadConfig();
+			await file(CONFIG_PATH).writeJson({});
+			await loadConfig();
 
-			deepStrictEqual(getConfigField("test/a"), "fghj");
-		});
-
-		it("should throw an error if the value is of wrong type", () => {
-			//@ts-expect-error
-			throws(() => setConfigField("test/a", 123), ConfigFieldTypeError);
-		});
-
-		it("should throw an error if the value is invalid", () => {
-			throws(
-				() => setConfigField("test/a", "asd"),
-				InvalidConfigFieldError,
-			);
-		});
-
-		it("should throw an error if multiple values are selected when 'multiple: false'", () => {
-			throws(
-				//@ts-expect-error
-				() => setConfigField("test/e", ["a", "b"]),
-				ConfigFieldMultipleOptionsError,
-			);
-		});
-
-		it("should normalize single selection into array when 'multiple: true'", () => {
-			//@ts-expect-error
-			doesNotThrow(() => setConfigField("test/d", "a"));
-
-			deepStrictEqual(getConfigField("test/d"), ["a"]);
-		});
-	});
-
-	describe(".getConfigField()", () => {
-		beforeEach(() => {
-			//@ts-expect-error
-			defineConfig("test", {
-				a: {
-					type: "string",
-					default: "a",
-				},
-			});
-		});
-
-		it("should provide field value", () => {
-			setConfigField("test/a", "asd");
-
-			deepStrictEqual(getConfigField("test/a"), "asd");
-		});
-
-		it("should provide default value if not specified", () => {
-			deepStrictEqual(getConfigField("test/a"), "a");
+			deepStrictEqual(getConfigField("test"), DEFAULTS);
 		});
 	});
 });

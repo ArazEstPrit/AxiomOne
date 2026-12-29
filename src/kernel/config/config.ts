@@ -1,115 +1,87 @@
 import { APP_PATH, file, join } from "#kernel/fs";
-import { trycatch } from "#utils";
-import {
-	ConfigError,
-	ConfigFieldMultipleOptionsError,
-	ConfigFieldNotAnOptionError,
-	ConfigFieldTypeError,
-	InvalidConfigFieldError,
-} from "./errors.ts";
+import { freezeCopy, isPlainObject, trycatch } from "#utils";
+import type { Schema, SchemaMetadata, Shape } from "#utils/schema";
+import { ConfigError, ConfigFieldError, ConfigFileError } from "./errors.ts";
 import type {
+	CheckConfigSchema,
 	Config,
 	ConfigDefinition,
-	ConfigDefinitionForGroup,
 	ConfigField,
-	ConfigGroup,
 } from "./types.ts";
 
-// There are a lot of 'as never's in the code which I cant be bothered to deal
-// with. TODO
+export const CONFIG_PATH = join(APP_PATH, "config.json");
 
-export const CONFIG_PATH = join(APP_PATH, "./config.json");
+const definitions = new Map<ConfigField, Schema>();
+const values = new Map<ConfigField, unknown>();
 
-const configDefinitions = {} as ConfigDefinition;
-
-const config = {} as Partial<Config>;
+export function defineConfig<F extends ConfigField, S extends Schema>(
+	field: F,
+	schema: CheckConfigSchema<F, S> & S,
+) {
+	definitions.set(field, schema);
+	values.set(field, freezeCopy(schema.parse(fillObjects(schema, undefined))));
+}
 
 export async function loadConfig(): Promise<ConfigError[]> {
-	const rawConfig = (await file(CONFIG_PATH).jsonOr({})) as Partial<Config>;
-	const errors = [] as ConfigError[];
+	const errors: ConfigError[] = [];
+	const raw = await trycatch(
+		() => file(CONFIG_PATH).jsonOr({}),
+		e => errors.push(new ConfigFileError(CONFIG_PATH, e)),
+	);
+	if (errors.length != 0) return errors;
 
-	for (const key in config) delete config[key as ConfigField];
-
-	for (const key in configDefinitions) {
-		trycatch(
-			() =>
-				setConfigField(
-					key as ConfigField,
-					rawConfig[key as ConfigField],
-				),
-			err => errors.push(err as ConfigError),
+	for (const [field, schema] of definitions) {
+		let parsed = schema.safeParse(
+			fillObjects(schema, (raw as Record<string, unknown>)[field]),
 		);
+
+		if (!parsed.success) {
+			errors.push(
+				new ConfigFieldError(parsed.error.message, field, parsed.error),
+			);
+			parsed = schema.safeParse(fillObjects(schema, undefined));
+		}
+
+		if (parsed.success) values.set(field, freezeCopy(parsed.result));
 	}
 
 	return errors;
 }
 
-export function defineConfig<
-	G extends ConfigGroup,
-	D extends ConfigDefinitionForGroup<G>,
->(group: G, con: D) {
-	for (const key in con) {
-		configDefinitions[`${group}/${key as string}` as ConfigField] = con[
-			key
-		] as never; // Typescript is dumb;
-	}
-}
-
-export function getConfigDefinitions() {
-	return configDefinitions; // TODO freeze this idk
-}
-
-export function setConfigField<F extends ConfigField>(
-	field: F,
-	value?: Config[F],
-) {
-	const def = configDefinitions[field];
-
-	if (value !== undefined) {
-		if (
-			(def.type == "string" && typeof value != "string") ||
-			(def.type == "number" && typeof value != "number") ||
-			(def.type == "boolean" && typeof value != "boolean")
-		)
-			throw new ConfigFieldTypeError(field);
-
-		if (def.type == "select") {
-			const options = def.options.map(o => o.value);
-
-			const selected = Array.isArray(value) ? value : [value];
-
-			if (!def.multiple && selected.length > 1)
-				throw new ConfigFieldMultipleOptionsError(field);
-
-			for (const s of selected)
-				if (!options.includes(s as never))
-					throw new ConfigFieldNotAnOptionError(field, s, options);
-
-			if (def.multiple) value = selected as never;
-		}
-
-		if (def.validate) {
-			const result = def.validate(value as never);
-			if (result !== true)
-				throw new InvalidConfigFieldError(field, result);
-		}
-
-		config[field] = value;
-	}
-}
-
 export function getConfigField<F extends ConfigField>(
 	field: F,
 ): Readonly<Config[F]> {
-	return Object.freeze(
-		config[field] ?? configDefinitions[field].default,
-	) as Readonly<Config[F]>;
+	return values.get(field) as Readonly<Config[F]>;
+}
+
+export function getConfigDefinitions(): Readonly<ConfigDefinition> {
+	return Object.freeze(Object.fromEntries(definitions)) as ConfigDefinition;
 }
 
 export function __resetState() {
 	if (!__test?.active) throw new Error("Not in a testing environment!");
 
-	for (const key in config) delete config[key as ConfigField];
-	for (const key in configDefinitions)
-		delete configDefinitions[key as ConfigField];
+	definitions.clear();
+	values.clear();
+}
+
+function fillObjects(schema: Schema, value: unknown): unknown {
+	const metadata = schema.metadata as SchemaMetadata<unknown> & {
+		shape?: Shape;
+	};
+	if (metadata.kind !== "object") return value;
+
+	if (value === undefined) {
+		const fallback = metadata.default;
+		value = (typeof fallback === "function" ? fallback() : fallback) ?? {};
+	}
+	if (!isPlainObject(value)) return value;
+
+	const result: Record<string, unknown> = { ...value };
+	for (const [key, child] of Object.entries(metadata.shape!)) {
+		const filled = fillObjects(child, result[key]);
+		if (filled !== undefined) result[key] = filled;
+	}
+
+	return result;
 }

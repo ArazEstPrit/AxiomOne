@@ -34,8 +34,8 @@ import { fromMs, nowMs, type PlainDateTime } from "#utils/dates";
 
 export const APP_PATH = resolve(import.meta.dirname, "../../../");
 
-// For some reason, the error numbers sometimes are positive instead of negative. TODO
-// https://stackoverflow.com/questions/78457270/node-why-are-os-constants-errno-values-positive-while-util-getsystemerrorna
+// For some reason, the error numbers sometimes are positive instead of negative
+// Math.abs works fine for now i think
 const errCode = (e: unknown) =>
 	(e as NodeJS.ErrnoException).errno
 		? getSystemErrorName(-Math.abs((e as NodeJS.ErrnoException).errno!))

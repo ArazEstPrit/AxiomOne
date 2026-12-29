@@ -63,6 +63,25 @@ export function deepFreeze<T>(obj: T): Readonly<T> {
 	return Object.freeze(obj);
 }
 
+export function freezeCopy(value: unknown): unknown {
+	if (Array.isArray(value)) return Object.freeze(value.map(freezeCopy));
+	if (!isPlainObject(value)) return value;
+
+	return Object.freeze(
+		Object.fromEntries(
+			Object.entries(value).map(([k, v]) => [k, freezeCopy(v)]),
+		),
+	);
+}
+
+export function isPlainObject(
+	value: unknown,
+): value is Record<string, unknown> {
+	if (typeof value !== "object" || value === null) return false;
+	const proto = Object.getPrototypeOf(value);
+	return proto === Object.prototype || proto === null;
+}
+
 export function isObject(obj: unknown): obj is object {
 	return typeof obj === "object" && !Array.isArray(obj) && obj !== null;
 }

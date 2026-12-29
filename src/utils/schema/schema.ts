@@ -25,6 +25,7 @@ import type {
 	EnumSchema,
 	EnumValue,
 	VoidSchema,
+	SchemaAnnotations,
 } from "./types.ts";
 import {
 	SchemaValidationError,
@@ -46,7 +47,7 @@ import {
 	TupleLengthError,
 	UnionError,
 } from "./errors.ts";
-import { trycatch } from "../utils.ts";
+import { isPlainObject, trycatch } from "../utils.ts";
 import {
 	parseNatural,
 	type PlainDate,
@@ -70,11 +71,8 @@ function withPath<T>(segment: string | number, callback: () => T): T {
 		return callback();
 	} catch (error) {
 		if (error instanceof SchemaValidationError) {
-			if (typeof segment === "number") {
-				error.setIndex(segment);
-			} else {
-				error.setParent(segment);
-			}
+			if (typeof segment === "number") error.setIndex(segment);
+			else error.setParent(segment);
 		}
 
 		throw error;
@@ -565,32 +563,51 @@ function undefinedSchema(): Schema<undefined> {
 	);
 }
 
-// We're not allowing modifiers to be passed before changing the shape of the
-// schema. This isn't ideal, but i guess there is no other choice.
 function object<const S extends Shape>(
 	shape: S,
 	unknownKeys: UnknownKeys = "reject",
 ): ObjectSchema<S> {
+	// genuinely some bullshit
 	function createObjectSchema(
 		parse: ObjectSchema<S>["parse"],
 		metadata: ObjectSchema<S>["metadata"],
+		reshapable: boolean,
 	): ObjectSchema<S> {
-		const s = schema<ObjectSchema<S>>(
-			parse,
-			metadata,
-			createObjectSchema as typeof schema,
-		);
+		const s = schema<ObjectSchema<S>>(parse, metadata, ((
+			nextParse: ObjectSchema<S>["parse"],
+			nextMetadata: ObjectSchema<S>["metadata"],
+		) =>
+			createObjectSchema(
+				nextParse,
+				nextMetadata,
+				false,
+			)) as typeof schema);
+
+		const { optional, nullable, meta } = s;
+
+		const keepReshapable = (next: ObjectSchema<S>) =>
+			createObjectSchema(next.parse, next.metadata, reshapable);
 
 		const rebuild = <N extends Shape>(next: N, mode = unknownKeys) => {
-			if (s !== base)
+			if (!reshapable)
 				throw new Error(
-					"Object shape modifiers must come before modifiers like optional() and validate()",
+					"Object shape modifiers must come before default() and validate()",
 				);
 
-			return object(next, mode);
+			const { title, description } = s.metadata;
+			let result = object(next, mode).meta({ title, description });
+			if (s.metadata.optional) result = result.optional();
+			if (s.metadata.nullable) result = result.nullable();
+
+			return result;
 		};
 
 		return Object.assign(s, {
+			optional: () => keepReshapable(optional()),
+			nullable: () => keepReshapable(nullable()),
+			meta: (annotations: SchemaAnnotations) =>
+				keepReshapable(meta(annotations)),
+
 			extend<E extends Shape>(extension: E) {
 				return rebuild({ ...shape, ...extension }, unknownKeys);
 			},
@@ -637,7 +654,7 @@ function object<const S extends Shape>(
 		});
 	}
 
-	const base = createObjectSchema(
+	return createObjectSchema(
 		input => {
 			if (!isPlainObject(input)) {
 				throw new InvalidTypeError(
@@ -674,13 +691,9 @@ function object<const S extends Shape>(
 
 			return output as ObjectOutput<S>;
 		},
-		{
-			kind: "object",
-			shape,
-			unknownKeys,
-		},
+		{ kind: "object", shape, unknownKeys },
+		true,
 	);
-	return base;
 }
 
 function array<S extends Schema>(item: S): ArraySchema<Infer<S>> {
@@ -748,13 +761,6 @@ function array<S extends Schema>(item: S): ArraySchema<Infer<S>> {
 		},
 		{ kind: "array", item: item as Schema<Infer<S>> },
 	);
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-	if (value === null || typeof value !== "object" || Array.isArray(value))
-		return false;
-	const prototype = Object.getPrototypeOf(value);
-	return prototype === Object.prototype || prototype === null;
 }
 
 function record<S extends Schema>(valueSchema: S): RecordSchema<Infer<S>> {

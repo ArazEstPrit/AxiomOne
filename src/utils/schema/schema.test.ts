@@ -68,7 +68,7 @@ function expectError<T extends SchemaValidationError>(
 	return caught as T;
 }
 
-describe("Kernel.Schema", () => {
+describe("Utils.Schema", () => {
 	describe("base", () => {
 		it("should expose the schema kind through metadata", () => {
 			strictEqual(s.string().metadata.kind, "string");
@@ -1200,11 +1200,6 @@ describe("Kernel.Schema", () => {
 			});
 		});
 
-		it("should reject shape changes after modifiers", () => {
-			const schema = s.object({ id: s.number() }).optional();
-			throws(() => schema.pick(["id"]), /must come before/);
-		});
-
 		it("should annotate an unknown key with its enclosing object path", () => {
 			const error = expectError(
 				() =>
@@ -1260,6 +1255,54 @@ describe("Kernel.Schema", () => {
 				InvalidTypeError,
 			);
 			strictEqual(error.path, "first");
+		});
+
+		it("should preserve meta() through shape changes", () => {
+			const schema = s
+				.object({ id: s.number() })
+				.meta({ title: "User", description: "A user" })
+				.extend({ name: s.string() })
+				.omit(["id"]);
+
+			strictEqual(schema.metadata.title, "User");
+			strictEqual(schema.metadata.description, "A user");
+		});
+
+		it("should preserve optional() and nullable() through shape changes", () => {
+			const schema = s
+				.object({ id: s.number() })
+				.optional()
+				.nullable()
+				.extend({ name: s.string() })
+				.pick(["name"]);
+
+			strictEqual(schema.metadata.optional, true);
+			strictEqual(schema.metadata.nullable, true);
+			strictEqual(schema.parse(undefined), undefined);
+			strictEqual(schema.parse(null), null);
+			deepStrictEqual(schema.parse({ name: "Alice" }), { name: "Alice" });
+		});
+
+		it("should reject shape changes after default() or validate()", () => {
+			const base = s.object({ id: s.number() });
+
+			for (const schema of [
+				base.default({ id: 1 }),
+				base.validate(() => true),
+			]) {
+				// later modifiers must not unlock the shape again
+				for (const modified of [
+					schema,
+					schema.meta({ title: "User" }),
+					schema.optional(),
+					schema.nullable(),
+				]) {
+					throws(
+						() => modified.pick(["id"]),
+						/must come before default\(\) and validate\(\)/,
+					);
+				}
+			}
 		});
 	});
 

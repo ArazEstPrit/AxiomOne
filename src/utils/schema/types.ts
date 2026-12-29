@@ -184,6 +184,9 @@ export type ObjectOutput<S extends Shape> = Simplify<
 
 export type UnknownKeys = "reject" | "strip" | "passthrough";
 
+type KeptModifiers<S> = (S extends IsOptional ? IsOptional : unknown) &
+	(S extends IsNullable ? IsNullable : unknown);
+
 interface ObjectSchemaMetadata<S extends Shape> extends SchemaMetadata<
 	ObjectOutput<S>
 > {
@@ -191,17 +194,24 @@ interface ObjectSchemaMetadata<S extends Shape> extends SchemaMetadata<
 	readonly shape: S;
 	readonly unknownKeys: UnknownKeys;
 }
-export interface ObjectSchema<S extends Shape> extends Schema<
+export interface ObjectSchema<S extends Shape = Shape> extends Schema<
 	ObjectOutput<S>,
 	ObjectSchemaMetadata<S>
 > {
-	extend<E extends Shape>(shape: E): ObjectSchema<Omit<S, keyof E> & E>;
+	extend<E extends Shape>(
+		shape: E,
+	): ObjectSchema<Omit<S, keyof E> & E> & KeptModifiers<this>;
 
-	pick<K extends keyof S>(keys: readonly K[]): ObjectSchema<Pick<S, K>>;
+	pick<K extends keyof S>(
+		keys: readonly K[],
+	): ObjectSchema<Pick<S, K>> & KeptModifiers<this>;
 
-	omit<K extends keyof S>(keys: readonly K[]): ObjectSchema<Omit<S, K>>;
+	omit<K extends keyof S>(
+		keys: readonly K[],
+	): ObjectSchema<Omit<S, K>> & KeptModifiers<this>;
 
-	partial(): ObjectSchema<{ [K in keyof S]: S[K] & IsOptional }>;
+	partial(): ObjectSchema<{ [K in keyof S]: S[K] & IsOptional }> &
+		KeptModifiers<this>;
 
 	strict(): this;
 	strip(): this;
@@ -403,7 +413,7 @@ type ListSchema<T extends readonly unknown[]> = number extends T["length"]
 			>
 		>;
 
-type ShapeOf<T> = Constrain<
+export type ShapeOf<T> = Constrain<
 	{
 		[K in keyof T]-?: SchemaOf<
 			T[K] | ({} extends Pick<T, K> ? undefined : never)

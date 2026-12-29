@@ -13,10 +13,10 @@ export class FileSystemError extends Error {
 		code?: string,
 	) {
 		super(message, { cause });
-		this.name = "FileSystemError";
 		this.path = path;
 		this.operation = operation;
 		if (code) this.code = code;
+		this.name = new.target.name;
 	}
 }
 
@@ -33,7 +33,6 @@ export class FileNotFoundError extends FileSystemError {
 			cause,
 			"ENOENT",
 		);
-		this.name = "FileNotFoundError";
 	}
 }
 
@@ -45,7 +44,6 @@ export class PathNotFoundError extends FileNotFoundError {
 	) {
 		super(path, operation, cause);
 		this.message = `Path not found: "${path}"`;
-		this.name = "PathNotFoundError";
 	}
 }
 
@@ -62,7 +60,6 @@ export class FileAlreadyExistsError extends FileSystemError {
 			cause,
 			"EEXIST",
 		);
-		this.name = "FileAlreadyExistsError";
 	}
 }
 
@@ -75,13 +72,11 @@ export class FileSystemPermissionError extends FileSystemError {
 			cause,
 			"EACCES",
 		);
-		this.name = "FileSystemPermissionError";
 	}
 }
 
 export class FileSystemOperationError extends FileSystemError {
 	constructor(path: string, operation: FileSystemOperation, cause?: unknown) {
 		super(`Failed to ${operation} "${path}"`, path, operation, cause);
-		this.name = "FileSystemOperationError";
 	}
 }

@@ -4,6 +4,6 @@ export class ParentScopeEndError extends ScopeError {
 	constructor() {
 		super();
 		this.message = "Cannot end parent scope before child";
-		this.name = "ParentScopeEndError";
+		this.name = new.target.name;
 	}
 }

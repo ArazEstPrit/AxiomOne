@@ -10,9 +10,9 @@ export class ModuleSetupError extends Error {
 		cause?: unknown,
 	) {
 		super(message, { cause });
-		this.name = "ModuleSetupError";
 		this.stage = stage;
 		this.module = module;
+		this.name = new.target.name;
 	}
 }
 
@@ -24,14 +24,12 @@ export class ModuleDiscoveryError extends ModuleSetupError {
 			"discovery",
 			cause,
 		);
-		this.name = "ModuleDiscoveryError";
 	}
 }
 
 export class ModuleValidationError extends ModuleSetupError {
 	constructor(message: string, module: string, cause?: unknown) {
 		super(message, module, "validation", cause);
-		this.name = "ModuleValidationError";
 	}
 }
 
@@ -41,7 +39,6 @@ export class ManifestMissingFieldError extends ModuleValidationError {
 			`Manifest for module "${module}" is missing required field "${field}"`,
 			module,
 		);
-		this.name = "ManifestMissingFieldError";
 	}
 }
 
@@ -51,14 +48,12 @@ export class ManifestNameMismatchError extends ModuleValidationError {
 			`Manifest name "${manifestName}" does not match folder name "${dirName}"`,
 			dirName,
 		);
-		this.name = "ManifestNameMismatchError";
 	}
 }
 
 export class ModuleLoadError extends ModuleSetupError {
 	constructor(module: string, cause?: unknown) {
 		super(`Failed to load module "${module}"`, module, "loading", cause);
-		this.name = "ModuleLoadError";
 	}
 }
 
@@ -66,7 +61,6 @@ export class EntryPointNotFoundError extends ModuleLoadError {
 	constructor(module: string, entry: string) {
 		super(module);
 		this.message = `Manifest entry file "${entry}" not found for module "${module}"`;
-		this.name = "ManifestEntryNotFoundError";
 	}
 }
 
@@ -74,7 +68,6 @@ export class EntryPointMissingInitError extends ModuleLoadError {
 	constructor(module: string) {
 		super(module);
 		this.message = `Entry point for module "${module}" does not export an 'init' function`;
-		this.name = "EntryPointMissingInitError";
 	}
 }
 
@@ -86,6 +79,5 @@ export class ModuleInitializationError extends ModuleSetupError {
 			"initialization",
 			cause,
 		);
-		this.name = "ModuleInitializationError";
 	}
 }

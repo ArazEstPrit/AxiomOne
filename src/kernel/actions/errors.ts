@@ -4,15 +4,14 @@ export class ActionError extends Error {
 	action: string;
 	constructor(action: string, message: string, cause?: unknown) {
 		super(message, { cause });
-		this.name = "ActionError";
 		this.action = action;
+		this.name = new.target.name;
 	}
 }
 
 export class ActionNotFoundError extends ActionError {
 	constructor(actionName: string) {
 		super(actionName, `Action "${actionName}" not found`);
-		this.name = "ActionNotFoundError";
 	}
 }
 
@@ -23,7 +22,6 @@ export class ActionExecutionError extends ActionError {
 			`Action "${actionName}" threw during execution`,
 			cause,
 		);
-		this.name = "ActionExecutionError";
 	}
 }
 
@@ -31,7 +29,6 @@ export class ArgumentError extends ActionError {
 	override cause?: SchemaValidationError;
 	constructor(actionName: string, cause: SchemaValidationError) {
 		super(actionName, cause.message);
-		this.name = "ArgumentError";
 		this.cause = cause;
 	}
 }

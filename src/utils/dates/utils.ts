@@ -93,13 +93,18 @@ export const DURATION_ORDER: readonly DurationUnit[] = [
 export const msOfDay = (t: PlainTime): number =>
 	((t.hour * 60 + t.minute) * 60 + t.second) * 1000 + t.millisecond;
 
+// Both of these convert to and from epoch time
 export const toMs = (dt: PlainDateTime): number =>
-	dt.toZonedDateTime("UTC").epochMilliseconds;
+	dt.toZonedDateTime(Temporal.Now.timeZoneId()).epochMilliseconds;
 
 export const fromMs = (ms: number): PlainDateTime =>
 	Temporal.Instant.fromEpochMilliseconds(Math.round(ms))
-		.toZonedDateTimeISO("UTC")
+		.toZonedDateTimeISO(Temporal.Now.timeZoneId())
 		.toPlainDateTime();
+
+// not a real timestamp
+export const wallMs = (dt: PlainDateTime): number =>
+	dt.toZonedDateTime("UTC").epochMilliseconds;
 
 export const scaleDuration = (
 	d: Temporal.Duration,

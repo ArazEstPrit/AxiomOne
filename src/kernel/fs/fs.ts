@@ -96,7 +96,9 @@ export async function isDir(p: string): Promise<boolean> {
 
 export async function mtime(p: string): Promise<PlainDateTime | null> {
 	const d = (await stat(p))?.mtime;
-	return d ? fromMs(d.getTime()) : null;
+	if (!d) return null;
+
+	return fromMs(d.getTime());
 }
 
 export async function size(p: string): Promise<number | null> {
@@ -246,7 +248,8 @@ export async function ensureFile(p: string, content = ""): Promise<void> {
 
 export async function touch(p: string): Promise<void> {
 	await ensureFile(p);
-	await fsp.utimes(p, nowMs(), nowMs());
+	const now = new Date();
+	await fsp.utimes(p, now, now);
 }
 
 export async function remove(p: string): Promise<void> {
@@ -471,11 +474,11 @@ export async function watch(
 					return;
 				}
 
-				handle(lastName);
+				await handle(lastName);
 			}
 
-			lastTimeout = setTimeout(() => {
-				handle(fileName);
+			lastTimeout = setTimeout(async () => {
+				await handle(fileName);
 			}, WATCH_DEBOUNCE_MS);
 			lastName = fileName;
 			lastTime = nowMs();

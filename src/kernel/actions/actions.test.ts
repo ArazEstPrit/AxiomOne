@@ -479,6 +479,8 @@ describe("Kernel.Actions", () => {
 					{ a: 4, b: 6 },
 				],
 			});
+
+			strictEqual(runC, 1);
 		});
 
 		// TODO: figure out if recursion prevention and stuff should be done

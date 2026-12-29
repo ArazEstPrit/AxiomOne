@@ -42,6 +42,7 @@ export function call<const N extends ActionName>(
 	input?: ArgumentsOf<N>,
 ): ActionResultOf<N> {
 	using h = begin("action", "Action", {
+		// TODO use run
 		name: actionName,
 		args: input!,
 		result: null!,
@@ -49,6 +50,7 @@ export function call<const N extends ActionName>(
 
 	try {
 		const action = getAction(actionName);
+		// TODO sync error before async actions
 
 		const args = parseArgs(action.arguments, input, actionName);
 

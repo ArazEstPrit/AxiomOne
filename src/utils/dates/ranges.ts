@@ -28,7 +28,7 @@ import {
 	scaleDuration,
 	toDate,
 	toDateTime,
-	toMs,
+	wallMs,
 	toTime,
 } from "./utils.ts";
 
@@ -95,8 +95,8 @@ const segments = (r: TimeRange): Array<[number, number]> => {
 };
 
 const dtMs = (r: DateTimeRange): [number, number] => [
-	toMs(r.start),
-	toMs(r.end),
+	wallMs(r.start),
+	wallMs(r.end),
 ];
 
 /** True for a zero-length DateTimeRange/TimeRange. DateRanges are never empty, since the minimum range is one day */
@@ -141,7 +141,7 @@ export function contains(r: AnyRange, x: unknown): boolean {
 				const [xs, xe] = dtMs(x as DateTimeRange);
 				return xs >= s && xe <= e;
 			}
-			const m = toMs(x as PlainDateTime);
+			const m = wallMs(x as PlainDateTime);
 			return m >= s && m < e;
 		}
 		default: {
@@ -298,7 +298,8 @@ export function shift(
 export function rangeDuration(r: DateTimeRange | TimeRange): Temporal.Duration {
 	const ms =
 		kind(r) === "datetime"
-			? toMs((r as DateTimeRange).end) - toMs((r as DateTimeRange).start)
+			? wallMs((r as DateTimeRange).end) -
+				wallMs((r as DateTimeRange).start)
 			: segments(r as TimeRange).reduce((t, [a, b]) => t + (b - a), 0);
 	return Temporal.Duration.from({ milliseconds: ms }).round({
 		largestUnit: "hours",

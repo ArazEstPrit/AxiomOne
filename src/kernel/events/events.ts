@@ -121,16 +121,19 @@ export function waitFor<T extends EventKey>(
 	},
 ): Promise<EventEmission<ResolveWildcard<T>>> {
 	return new Promise((res, rej) => {
-		if (options?.timeout)
-			// TODO: This timeout error is different than the
-			// EventListenerTimeoutError, so a new error class should be made.
-			setTimeout(() => rej(new Error("Timeout")), options?.timeout);
-
-		listen(eventKey, res, {
+		const listener = listen(eventKey, res, {
 			once: true,
 			filter: options?.filter,
 			sticky: options?.sticky,
 		});
+
+		if (options?.timeout)
+			// TODO: This timeout error is different than the
+			// EventListenerTimeoutError, so a new error class should be made.
+			setTimeout(
+				() => (listener.unsubscribe(), rej(new Error("Timeout"))),
+				options?.timeout,
+			);
 	});
 }
 
@@ -286,7 +289,7 @@ export async function emit<T extends EventName>(
 
 	const id = randomUUID();
 	const staticEmission = {
-		payload: payload || null,
+		payload: payload ?? null,
 		name: eventName,
 		timestamp: nowMs(),
 		id,
@@ -457,11 +460,6 @@ async function runListener<T extends EventKey>(
 	emission: EventEmission<ResolveWildcard<T>>,
 	sync?: boolean,
 ): Promise<void> {
-	if (listener.options.filter && !listener.options.filter(emission))
-		return Promise.resolve();
-
-	if (listener.options.once) removeListener(listener.id);
-
 	const handleError = (err: unknown) => {
 		const error =
 			err instanceof EventListenerError
@@ -484,6 +482,10 @@ async function runListener<T extends EventKey>(
 	};
 
 	try {
+		if (listener.options.filter && !listener.options.filter(emission))
+			return Promise.resolve();
+		if (listener.options.once) removeListener(listener.id);
+
 		if (sync) listener.handler(emission);
 		else
 			await runWithTimeout(

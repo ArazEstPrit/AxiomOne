@@ -1,7 +1,7 @@
 import { daysBetween } from "../arithmetic.ts";
 import { now, today } from "../clock.ts";
 import type { DateInput, PlainDateTime, RelativeUnit } from "../types.ts";
-import { MS_PER_DAY, toDate, toMs } from "../utils.ts";
+import { MS_PER_DAY, toDate, wallMs } from "../utils.ts";
 import { format } from "./format.ts";
 import { weekdayName } from "./names.ts";
 
@@ -66,7 +66,7 @@ export function relativeDateTime(
 	d: PlainDateTime,
 	ref: PlainDateTime = now(),
 ): string {
-	const diffMs = toMs(d) - toMs(ref);
+	const diffMs = wallMs(d) - wallMs(ref);
 	const abs = Math.abs(diffMs);
 	if (abs < 60_000) return relativeTime(Math.trunc(diffMs / 1000), "second");
 	if (abs < 3_600_000)

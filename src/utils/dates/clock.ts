@@ -1,12 +1,11 @@
 import type { PlainDate, PlainDateTime } from "./types.ts";
-import { toMs } from "./utils.ts";
 
 export function now(): PlainDateTime {
 	return Temporal.Now.plainDateTimeISO();
 }
 
 export function nowMs(): number {
-	return toMs(now());
+	return Temporal.Now.instant().epochMilliseconds;
 }
 
 export function today(): PlainDate {

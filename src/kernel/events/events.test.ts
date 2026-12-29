@@ -208,6 +208,23 @@ describe("Kernel.Events", () => {
 					await emit("test:event-bus:payload", { a: 1 });
 					strictEqual(val, 5);
 				});
+
+				it("should handle throwing filter", async () => {
+					let ran = false;
+					let onErrorRan = false;
+					listen("test:event-bus:dummy", () => (ran = true), {
+						filter: () => {
+							throw "oops";
+						},
+					});
+					listen(
+						"event-bus:listener-error",
+						() => (onErrorRan = true),
+					);
+					await emit("test:event-bus:dummy");
+
+					ok(!ran && onErrorRan);
+				});
 			});
 
 			describe(".onError", () => {

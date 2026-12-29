@@ -29,19 +29,21 @@ declare module "#kernel/scope" {
 	}
 }
 
-export const MODULES_PATH = join(APP_PATH, "src/modules");
+export const MODULES_PATH = join(APP_PATH, "src", "modules");
 
-const MANIFEST_SCHEMA = s.object({
-	name: s.string().nonempty(),
-	displayName: s.string().optional(),
-	description: s.string().optional(),
-	entry: s
-		.string()
-		.validate(
-			e => e.endsWith(".ts") || e.endsWith(".js"),
-			"Entrypoint must be TypeScript or JavaScript",
-		),
-});
+const MANIFEST_SCHEMA = s
+	.object({
+		name: s.string().nonempty(),
+		displayName: s.string().optional(),
+		description: s.string().optional(),
+		entry: s
+			.string()
+			.validate(
+				e => e.endsWith(".ts") || e.endsWith(".js"),
+				"Entrypoint must be TypeScript or JavaScript",
+			),
+	})
+	.passthrough();
 
 function setModuleInfo(name: string, update: Partial<ModuleInfo>) {
 	const modules = currentScopeOf("module-registration")!.attributes.modules;
@@ -74,7 +76,7 @@ function setModuleInfo(name: string, update: Partial<ModuleInfo>) {
  * @returns module registration info
  */
 export async function setup(): Promise<ModuleRegistrationInfo> {
-	if (currentScopeOf("module-registration")) return null as never;
+	if (currentScopeOf("module-registration")) return null as never; // TODO throw error instead
 	return run(
 		"module-registration",
 		"Module Registration",
@@ -119,7 +121,7 @@ async function discover(): Promise<Map<string, object>> {
 	const moduleDir = dir(MODULES_PATH);
 	if (!(await moduleDir.exists())) return output;
 
-	const directories = await dir(MODULES_PATH).dirs();
+	const directories = await dir(MODULES_PATH).dirs({ recursive: false });
 
 	for (const dir of directories) {
 		try {

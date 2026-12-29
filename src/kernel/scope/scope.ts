@@ -118,6 +118,7 @@ export function run<T>(
 		fn(handle),
 	);
 
+	// TODO this runs instantly. Make it run once fn is done
 	log(50, "scope:end", "Scope ended", { scopeId: handle.id });
 
 	return res;

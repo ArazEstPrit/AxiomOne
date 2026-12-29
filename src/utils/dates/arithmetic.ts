@@ -23,7 +23,7 @@ import {
 	isTimeUnit,
 	MS_PER_DAY,
 	toDate,
-	toMs,
+	wallMs,
 	WEEKEND_FIRST,
 	WEEKEND_LAST,
 } from "./utils.ts";
@@ -224,7 +224,7 @@ export function progress(d: PlainDate | PlainDateTime, unit: DateUnit): number {
 	const date = dt.toPlainDate();
 	const start = startOf(date, unit);
 	const len = daysBetween(start, endOf(date, unit)) + 1;
-	return (toMs(dt) - toMs(start.toPlainDateTime())) / (len * MS_PER_DAY);
+	return (wallMs(dt) - wallMs(start.toPlainDateTime())) / (len * MS_PER_DAY);
 }
 
 export const isToday = (d: DateInput): boolean => toDate(d).equals(today());

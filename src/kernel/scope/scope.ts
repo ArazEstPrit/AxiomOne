@@ -24,6 +24,8 @@ declare module "#kernel/log" {
 	}
 }
 
+const SCOPE_LOG_SEVERITY = 50;
+
 const storage = new AsyncLocalStorage<ScopeContext>();
 
 export function currentScope(): Readonly<Scope> | null {
@@ -169,7 +171,7 @@ export function setKindAttribute<
 	if (!scope) return value;
 
 	scope.attributes[field] = value;
-	log(50, "scope:attribute-change", `Scope attribute set`, {
+	log("scope:attribute-change", SCOPE_LOG_SEVERITY, `Scope attribute set`, {
 		scopeId: scope.id,
 		field: field as string,
 		value,
@@ -205,10 +207,12 @@ function createHandle<K extends ScopeKind>(scope: Scope<K>): ScopeHandle<K> {
 			stack: scopeStack().slice(0, -1),
 		});
 
-		log(50, "scope:end", "Scope ended", { scopeId: scope.id });
+		log("scope:end", SCOPE_LOG_SEVERITY, "Scope ended", {
+			scopeId: scope.id,
+		});
 	};
 
-	log(50, "scope:start", "Scope started", { scope });
+	log("scope:start", SCOPE_LOG_SEVERITY, "Scope started", { scope });
 
 	return {
 		get id() {
@@ -224,11 +228,16 @@ function createHandle<K extends ScopeKind>(scope: Scope<K>): ScopeHandle<K> {
 		setAttribute(field, value) {
 			scope.attributes[field] = value;
 
-			log(50, "scope:attribute-change", `Scope attribute set`, {
-				scopeId: scope.id,
-				field: field as string,
-				value,
-			});
+			log(
+				"scope:attribute-change",
+				SCOPE_LOG_SEVERITY,
+				`Scope attribute set`,
+				{
+					scopeId: scope.id,
+					field: field as string,
+					value,
+				},
+			);
 
 			return value;
 		},

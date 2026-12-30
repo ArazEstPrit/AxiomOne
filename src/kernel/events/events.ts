@@ -26,6 +26,7 @@ import { arrMax, getCaller, runWithTimeout } from "#utils";
 import { currentScopeOf, scopeStackOf, run } from "#kernel/scope";
 import { nowMs } from "#utils/dates";
 import { assertTestGlobal } from "#utils/test";
+import { log } from "#kernel/log";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
@@ -422,7 +423,10 @@ async function runListener<T extends EventKey>(
 		try {
 			listener.options.onError?.(error, emission);
 		} catch (error) {
-			// TODO: Log and eat the error
+			log(30, "Listener `.onError()` handler threw", {
+				listenerId: listener.id,
+				error,
+			});
 		}
 
 		emit("event-bus:listener-error", error);

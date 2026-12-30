@@ -6,6 +6,7 @@ export type LogId = keyof LogMap;
 
 interface BaseLogEntry {
 	id: string;
+	/** low = important, high = debug */
 	severity: number;
 	message: string;
 	scopeId: string | null;

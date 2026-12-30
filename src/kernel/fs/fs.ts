@@ -202,16 +202,27 @@ export async function appendText(p: string, text: string): Promise<void> {
 	}
 }
 
+/** `fallback` is passed through `fn()` */
+export async function updateText(
+	p: string,
+	fn: (current: string | null) => string | Promise<string>,
+): Promise<void>;
 export async function updateText(
 	p: string,
 	fn: (current: string) => string | Promise<string>,
+	fallback: string,
+): Promise<void>;
+export async function updateText(
+	p: string,
+	fn: (current: string) => string | Promise<string>,
+	fallback?: string,
 ): Promise<void> {
-	await write(p, await fn(await readText(p)));
+	const current =
+		(await readTextOrNull(p)) ?? (fallback !== undefined ? fallback : null);
+	await write(p, await fn(current!));
 }
 
-// One thing that bugs me is that updateJson() has fallback logic, but
-// updateText just throws if there is no file TODO
-
+/** `fallback` is passed through `fn()` */
 export async function updateJson<T>(
 	p: string,
 	fn: (current: T | null) => T | Promise<T>,

@@ -70,9 +70,9 @@ function setModuleInfo(name: string, update: Partial<ModuleInfo>) {
  * 3. Loading - Import init functions from each module
  * 4. Initialization - Execute all init functions sequentially
  *
- * This function does not throw. Module setup errors are caught and
- * logged. A module which fails at any step will not be counted as a set up
- * module.
+ * Module setup errors are caught and returned in the ModuleRegistrationInfo.
+ *
+ * this function throws if module setup is already active
  *
  * @returns module registration info
  */

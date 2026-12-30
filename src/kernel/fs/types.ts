@@ -26,7 +26,10 @@ export type WatchEventType = "add" | "change" | "remove" | "rename";
 
 interface BaseWatchEvent<T extends WatchEventType> {
 	type: T;
-	/** Relative from watch root */
+	/**
+	 * Relative from watch root parent (i.e. contains the name for the watched
+	 * path itself)
+	 */
 	path: string;
 }
 

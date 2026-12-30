@@ -93,13 +93,21 @@ export class FileRef extends EntryRef {
 	append(text: string) {
 		return fs.appendText(this.path, text);
 	}
-	updateText(fn: (s: string) => string | Promise<string>) {
-		return fs.updateText(this.path, fn);
+
+	updateText(
+		fn: (current: string | null) => string | Promise<string>,
+	): Promise<void>;
+	updateText(
+		fn: (current: string) => string | Promise<string>,
+		fallback: string,
+	): Promise<void>;
+	updateText(fn: (s: string) => string | Promise<string>, fallback?: string) {
+		return fs.updateText(this.path, fn, fallback!);
 	}
 	updateJson<T>(fn: (v: T | null) => T | Promise<T>): Promise<void>;
 	updateJson<T>(fn: (v: T) => T | Promise<T>, fallback: T): Promise<void>;
 	updateJson<T>(fn: (v: T | null) => T | Promise<T>, fallback?: T) {
-		return fs.updateJson(this.path, fn, fallback ?? null);
+		return fs.updateJson(this.path, fn, fallback!);
 	}
 	ensure(content = "") {
 		return fs.ensureFile(this.path, content);

@@ -9,25 +9,27 @@ let seq = 0;
 const nextSeq = () => seq++;
 
 export function log<T extends LogId>(
-	severity: number,
 	id: T,
+	severity: number,
 	message: string,
 	data: LogMap[T],
 ): void;
 export function log(
 	severity: number,
 	message: string,
-	data?: Record<string, unknown>,
+	data?: LogMap["base"],
 ): void;
 export function log(
-	severity: number,
-	idOrMessage: string,
+	idOrSeverity: LogId | number,
+	severityOrMessage: number | string,
 	messageOrData?: string | unknown,
 	d?: unknown,
 ) {
-	const logId = d ? idOrMessage : "base",
-		message = d ? messageOrData : idOrMessage,
-		data = d ? d : messageOrData;
+	const [logId, severity, message, data] = (
+		typeof idOrSeverity == "number"
+			? ["base", idOrSeverity, severityOrMessage, messageOrData]
+			: [idOrSeverity, severityOrMessage, messageOrData, d]
+	)! as [LogId, number, string, unknown];
 
 	emit({
 		id: randomUUID(),

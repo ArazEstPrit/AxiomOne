@@ -102,15 +102,13 @@ export function begin(
 	nameOrAttributes?: string | ScopeAttributes,
 	attr?: ScopeAttributes,
 ): ScopeHandle {
-	const kind = attr ? kindOrName : "scope",
-		name = attr ? nameOrAttributes : kindOrName,
-		attributes = attr ? attr : nameOrAttributes;
+	const [kind, name, attributes] = (
+		typeof nameOrAttributes == "string"
+			? [kindOrName, nameOrAttributes, attr]
+			: ["scope", kindOrName, nameOrAttributes]
+	) as [ScopeKind, string, ScopeAttributes];
 
-	const handle = createScope(
-		kind as ScopeKind,
-		name as string,
-		attributes as ScopeAttributes,
-	);
+	const handle = createScope(kind, name, attributes);
 
 	storage.enterWith({ stack: [...scopeStack(), handle.scope] });
 
@@ -134,10 +132,11 @@ export function run<T>(
 	fnOrAttributes?: ScopeCallback<T> | ScopeAttributes,
 	attr?: ScopeAttributes,
 ): T {
-	const kind = (attr ? kindOrName : "scope") as ScopeKind,
-		name = (attr ? nameOrFn : kindOrName) as string,
-		fn = (attr ? fnOrAttributes : nameOrFn) as ScopeCallback<T>,
-		attributes = (attr ? attr : fnOrAttributes) as ScopeAttributes;
+	const [kind, name, fn, attributes] = (
+		typeof nameOrFn == "function"
+			? ["scope", kindOrName, nameOrFn, fnOrAttributes]
+			: [kindOrName, nameOrFn, fnOrAttributes, attr]
+	) as [ScopeKind, string, ScopeCallback<T>, ScopeAttributes];
 
 	const handle = createScope(kind, name, attributes);
 

@@ -530,9 +530,7 @@ function nullSchema(): Schema<null> {
 }
 
 function voidSchema(): VoidSchema {
-	// TODO remove default method
-	// the type system already doesn't allow this, but still
-	return schema(
+	const s = schema(
 		input => {
 			if (input !== undefined)
 				throw new InvalidTypeError(
@@ -544,7 +542,9 @@ function voidSchema(): VoidSchema {
 			return;
 		},
 		{ kind: "void" },
-	);
+	) as VoidSchema;
+	delete s.default;
+	return s;
 }
 
 function undefinedSchema(): Schema<undefined> {

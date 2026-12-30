@@ -1,27 +1,24 @@
-import { existsSync, renameSync, rmSync } from "fs";
-
-// TODO this is not good because if a test is interupted, and the real data is
-// still in the temp path, re-running it will delete the real data, and the
-// temp file will contain the previous test's data
+import { exists, move, uniquePath } from "#kernel/fs";
 
 /**
  * Backup a path by renaming it to `${path}-temp`.
- * If a backup already exists, it will be deleted first.
+ * If a backup already exists, it will be renamed.
  */
-export function backupPath(path: string): void {
+export async function backupPath(path: string): Promise<void> {
 	const backupPath = path + "-temp";
 
-	if (existsSync(backupPath)) rmSync(backupPath, { recursive: true });
-	if (existsSync(path)) renameSync(path, backupPath);
+	if (await exists(backupPath))
+		await move(backupPath, await uniquePath(backupPath));
+	if (await exists(path)) await move(path, backupPath);
 }
 
 /**
  * Restore a previously backed-up path.
  * If the original exists, it will be deleted before restoring.
  */
-export function restorePath(path: string): void {
+export async function restorePath(path: string): Promise<void> {
 	const backupPath = path + "-temp";
 
-	if (existsSync(path)) rmSync(path, { recursive: true });
-	if (existsSync(backupPath)) renameSync(backupPath, path);
+	if (await exists(backupPath))
+		await move(backupPath, path, { overwrite: true });
 }

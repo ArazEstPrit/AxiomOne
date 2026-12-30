@@ -68,14 +68,13 @@ export function createManifest(moduleName: string, manifest: string) {
 }
 
 describe("Kernel.Modules", () => {
-	before(() => {
+	before(async () => {
 		initTestGlobal();
-
-		backupPath(MODULES_PATH);
+		await backupPath(MODULES_PATH);
 	});
 
-	after(() => {
-		restorePath(MODULES_PATH);
+	after(async () => {
+		await restorePath(MODULES_PATH);
 	});
 
 	beforeEach(() => {

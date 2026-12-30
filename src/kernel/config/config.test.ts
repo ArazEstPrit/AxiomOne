@@ -42,13 +42,13 @@ declare module "#kernel/config" {
 }
 
 describe("Kernel.Config", () => {
-	before(() => {
+	before(async () => {
 		initTestGlobal();
-		backupPath(CONFIG_PATH);
+		await backupPath(CONFIG_PATH);
 	});
 
-	after(() => {
-		restorePath(CONFIG_PATH);
+	after(async () => {
+		await restorePath(CONFIG_PATH);
 	});
 
 	beforeEach(() => {

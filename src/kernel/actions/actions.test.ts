@@ -151,6 +151,24 @@ describe("Kernel.Actions", () => {
 			strictEqual(awaited.data, 3);
 		});
 
+		it("should return validation error synchronously even if action is async", () => {
+			register({
+				name: "test:actions:async",
+				arguments: s.void(),
+				result: s.number(),
+				async execute() {
+					await new Promise<void>(res => setTimeout(res, 300));
+					return 3;
+				},
+			});
+
+			//@ts-expect-error
+			const res = call("test:actions:async", 123);
+
+			ok(!(res instanceof Promise));
+			ok(!res.success);
+		});
+
 		it("should return action result", () => {
 			register({
 				name: "test:actions:result",
@@ -222,6 +240,8 @@ describe("Kernel.Actions", () => {
 			strictEqual(runC, 1);
 		});
 
+		// These parameter validation tests are redundant because we're just
+		// testing the schema system again, but ill still keep them, cuz why not
 		it("should not trigger handler if optional parameters are invalid", () => {
 			let runC = 0;
 			register({

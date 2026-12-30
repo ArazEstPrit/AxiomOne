@@ -1,4 +1,4 @@
-import { begin } from "#kernel/scope";
+import { run } from "#kernel/scope";
 import { deepFreeze } from "#utils";
 import { type Schema, SchemaValidationError } from "#utils/schema";
 import { assertTestGlobal } from "#utils/test";
@@ -42,29 +42,32 @@ export function call<const N extends ActionName>(
 	actionName: N,
 	input?: ArgumentsOf<N>,
 ): ActionResultOf<N> {
-	using h = begin("action", "Action", {
-		// TODO use run
-		name: actionName,
-		args: input!,
-		result: null!,
-	});
+	return run(
+		"action",
+		`Action "${actionName}"`,
+		h => {
+			try {
+				const action = getAction(actionName);
 
-	try {
-		const action = getAction(actionName);
-		// TODO sync error before async actions
+				const args = parseArgs(action.arguments, input, actionName);
 
-		const args = parseArgs(action.arguments, input, actionName);
-
-		return h.setAttribute(
-			"result",
-			executeAction(action, args) as ActionResultOf,
-		) as ActionResultOf<N>;
-	} catch (error) {
-		return h.setAttribute("result", {
-			success: false,
-			error: error as ActionError,
-		}) as ActionResultOf<N>;
-	}
+				return h.setAttribute(
+					"result",
+					executeAction(action, args) as ActionResultOf,
+				) as ActionResultOf<N>;
+			} catch (error) {
+				return h.setAttribute("result", {
+					success: false,
+					error: error as ActionError,
+				}) as ActionResultOf<N>;
+			}
+		},
+		{
+			name: actionName,
+			args: input!,
+			result: null!,
+		},
+	);
 }
 
 function getAction<N extends ActionName>(actionName: N): Action<N> {

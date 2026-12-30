@@ -33,15 +33,17 @@ export type ActionDefinition<A, R> = { arguments: A; returns: R };
 
 export type ActionName = keyof ActionMap;
 
-type ActionResult<T> =
-	| {
-			success: true;
-			data: T;
-	  }
-	| {
-			success: false;
-			error: ActionError;
-	  };
+type SuccessfulActionResult<T> = {
+	success: true;
+	data: T;
+};
+
+type UnsuccessfulActionResult = {
+	success: false;
+	error: ActionError;
+};
+
+type ActionResult<T> = SuccessfulActionResult<T> | UnsuccessfulActionResult;
 
 export type ArgumentsOf<N extends ActionName = ActionName> =
 	ActionMap[N]["arguments"];
@@ -51,7 +53,7 @@ export type ResultOf<N extends ActionName = ActionName> =
 
 export type ActionResultOf<N extends ActionName = ActionName> =
 	ResultOf<N> extends Promise<infer T>
-		? Promise<ActionResult<T>>
+		? Promise<ActionResult<T>> | UnsuccessfulActionResult
 		: ActionResult<ResultOf<N>>;
 
 export type ActionNameWithNoArgs = {

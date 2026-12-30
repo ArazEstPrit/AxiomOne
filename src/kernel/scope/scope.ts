@@ -55,25 +55,51 @@ export function currentScopeOf<K extends ScopeKind>(
 }
 
 /**
- * PLEASE do not use this. `AsyncLocalStorage.enterWith` doesn't work the way we
- * want with async functions. This leads to the entire system being broken, as
- * child scopes persist after they are ended, in the parent scope.
- * I initially set this up because the syntax is prettier than using `run()`,
- * but, at least right now, it's not working the way we want (at least when
- * dealing with async stuff).
+ * Please be very careful when using this.
+ *
+ * `AsyncLocalStorage.enterWith()` doesn't work the way we want when dealing
+ * with async functions.
+ *
+ * This leads to behavior we don't want from `begin()`:
+ *
+ * ```ts
+ * async function foo() {
+ *     using _ = begin("foo");
+ *     // Current scope: "foo"
+ *     return await someAsyncFn();
+ *     // intuitively, the "foo" scope SHOULD end here
+ * }
+ *
+ * async function bar() {
+ *     using _ = begin("bar");
+ *     // Current scope: "bar"
+ *     const result = await foo()
+ *     // Current scope: still "foo" !!!
+ * }
+ * ```
+ *
+ * Here, the `"foo"` scope leaks into the parent! This will cause a
+ * ParentScopeEndError in `bar()`, as the `"foo"` child scope is still technically
+ * active when ending `"bar"`.
+ *
+ * So `begin()` should only be used in synchronous functions. More
+ * specifically, there should be no `await`s between `begin()` and `.end()`.
+ *
+ * I don't want to remove this because its syntax is a lot prettier, but I
+ * recommend using only using `run()` throughout the app.
  */
 export function begin<K extends ScopeKind>(
 	kind: K,
 	name: string,
-	attributes: ScopeAttributes<K>,
+	attributes?: ScopeAttributes<K>,
 ): ScopeHandle<K>;
 export function begin(
 	name: string,
-	attributes: ScopeAttributes<"scope">,
+	attributes?: ScopeAttributes<"scope">,
 ): ScopeHandle<"scope">;
 export function begin(
 	kindOrName: ScopeKind | string,
-	nameOrAttributes: string | ScopeAttributes,
+	nameOrAttributes?: string | ScopeAttributes,
 	attr?: ScopeAttributes,
 ): ScopeHandle {
 	const kind = attr ? kindOrName : "scope",
@@ -95,17 +121,17 @@ export function run<T, K extends ScopeKind>(
 	kind: K,
 	name: string,
 	fn: ScopeCallback<T, K>,
-	attributes: ScopeAttributes<K>,
+	attributes?: ScopeAttributes<K>,
 ): T;
 export function run<T, K extends "scope">(
 	name: string,
 	fn: ScopeCallback<T, K>,
-	attributes: ScopeAttributes<K>,
+	attributes?: ScopeAttributes<K>,
 ): T;
 export function run<T>(
 	kindOrName: ScopeKind | string,
 	nameOrFn: string | ScopeCallback<T>,
-	fnOrAttributes: ScopeCallback<T> | ScopeAttributes,
+	fnOrAttributes?: ScopeCallback<T> | ScopeAttributes,
 	attr?: ScopeAttributes,
 ): T {
 	const kind = (attr ? kindOrName : "scope") as ScopeKind,
@@ -115,14 +141,24 @@ export function run<T>(
 
 	const handle = createScope(kind, name, attributes);
 
-	const res = storage.run({ stack: [...scopeStack(), handle.scope] }, () =>
-		fn(handle),
-	);
+	return storage.run({ stack: [...scopeStack(), handle.scope] }, () => {
+		let result: T;
+		let isAsync: boolean;
 
-	// TODO this runs instantly. Make it run once fn is done
-	log(50, "scope:end", "Scope ended", { scopeId: handle.id });
+		try {
+			result = fn(handle);
+			isAsync = result instanceof Promise;
+		} catch (error) {
+			handle.end();
+			throw error;
+		}
 
-	return res;
+		if (isAsync)
+			return Promise.resolve(result).finally(() => handle.end()) as T;
+
+		handle.end();
+		return result;
+	}) as T;
 }
 
 export function setKindAttribute<

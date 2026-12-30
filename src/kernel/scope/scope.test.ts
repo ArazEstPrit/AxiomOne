@@ -14,10 +14,11 @@ import {
 	deepStrictEqual,
 	notStrictEqual,
 	ok,
+	rejects,
 	strictEqual,
 	throws,
 } from "assert";
-import type { Scope } from "./types.ts";
+import type { Scope, ScopeHandle } from "./types.ts";
 
 declare module "#kernel/scope" {
 	export interface ScopeKindMap {
@@ -63,7 +64,7 @@ describe("Kernel.Scope", () => {
 		});
 	});
 
-	describe(".stack()", () => {
+	describe(".scopeStack()", () => {
 		it("should return an empty stack when there is no active scope", () => {
 			ok(scopeStack().length == 0);
 		});
@@ -103,7 +104,7 @@ describe("Kernel.Scope", () => {
 		});
 	});
 
-	describe(".kindStack()", () => {
+	describe(".scopeStackOf()", () => {
 		it("should return an empty stack when there are no scopes", () => {
 			ok(scopeStackOf("scope").length == 0);
 		});
@@ -119,7 +120,7 @@ describe("Kernel.Scope", () => {
 		});
 	});
 
-	describe(".kindCurrent()", () => {
+	describe(".currentScopeOf()", () => {
 		it("should return null when there is no matching scope", () => {
 			ok(!currentScopeOf("scope"));
 		});
@@ -269,43 +270,28 @@ describe("Kernel.Scope", () => {
 		it("should execute the callback", () => {
 			let called = false;
 
-			run(
-				"scope",
-				"test",
-				() => {
-					called = true;
-				},
-				{},
-			);
+			run("test", () => {
+				called = true;
+			});
 
 			ok(called);
 		});
 
 		it("should make the scope current inside the callback", () => {
-			let scope: Scope | null = null;
+			let scope: Scope | undefined = undefined;
 
-			run(
-				"scope",
-				"test",
-				() => {
-					scope = currentScope();
-				},
-				{},
-			);
+			run("test", () => {
+				scope = currentScope()!;
+			});
 
-			ok(scope);
-			strictEqual((scope as Scope).name, "test");
+			ok(scope !== null);
+			strictEqual(scope!.name, "test");
 		});
 
-		it("should end the scope after the callback", () => {
-			run(
-				"scope",
-				"test",
-				() => {
-					strictEqual(currentScope()?.name, "test");
-				},
-				{},
-			);
+		it("should end the scope after a synchronous callback", () => {
+			run("test", () => {
+				strictEqual(currentScope()?.name, "test");
+			});
 
 			ok(!currentScope());
 		});
@@ -313,14 +299,9 @@ describe("Kernel.Scope", () => {
 		it("should restore the parent after the callback", () => {
 			using parent = begin("parent", {});
 
-			run(
-				"scope",
-				"child",
-				() => {
-					strictEqual(currentScope()?.name, "child");
-				},
-				{},
-			);
+			run("child", () => {
+				strictEqual(currentScope()?.name, "child");
+			});
 
 			strictEqual(currentScope(), parent.scope);
 
@@ -328,41 +309,60 @@ describe("Kernel.Scope", () => {
 		});
 
 		it("should return the callback result", () => {
-			const result = run(
-				"scope",
-				"test",
-				() => {
-					return 123;
-				},
-				{},
-			);
+			const result = run("test", () => 123);
 
 			strictEqual(result, 123);
 		});
 
 		it("should end the scope when the callback throws", () => {
 			throws(() =>
-				run(
-					"scope",
-					"test",
-					() => {
-						throw new Error("boom");
-					},
-					{},
-				),
+				run("test", () => {
+					throw new Error("boom");
+				}),
 			);
 
 			ok(!currentScope());
 		});
 
 		it("should, when kind is not specified, create a 'scope' scope", () => {
-			run(
-				"unspecified",
-				handle => {
-					strictEqual(handle.scope.kind, "scope");
-				},
-				{},
+			run("unspecified", handle => {
+				strictEqual(handle.scope.kind, "scope");
+			});
+		});
+
+		it("should keep an async scope active until the callback finishes", async () => {
+			let handle: ScopeHandle | undefined;
+
+			const result = run("async", async h => {
+				handle = h;
+				await Promise.resolve();
+				strictEqual(currentScope(), h.scope);
+				return 123;
+			});
+
+			ok(handle);
+			ok(!handle.ended);
+			ok(!currentScope());
+
+			strictEqual(await result, 123);
+			ok(handle.ended);
+			ok(!currentScope());
+		});
+
+		it("should end an async scope when the callback rejects", async () => {
+			let handle: ScopeHandle | undefined;
+
+			await rejects(
+				run("async", async h => {
+					handle = h;
+					await Promise.resolve();
+					throw "oops";
+				}),
+				/oops/,
 			);
+
+			ok(handle?.ended);
+			ok(!currentScope());
 		});
 	});
 
@@ -412,63 +412,53 @@ describe("Kernel.Scope", () => {
 	});
 
 	describe("async context", () => {
-		it("should preserve the current scope across await", async () => {
-			using handle = begin("test", {});
+		it("should preserve the current scope across await when using run()", async () => {
+			await run("test", async () => {
+				const scope = currentScope();
 
-			await Promise.resolve();
+				await Promise.resolve();
 
-			strictEqual(currentScope(), handle.scope);
+				strictEqual(currentScope(), scope);
+			});
 
-			handle.end();
+			ok(!currentScope());
 		});
 
-		it("should preserve nested scopes across await", async () => {
-			using outer = begin("outer", {});
+		it("should restore the parent after an async child finishes", async () => {
+			await run("parent", async () => {
+				const parent = currentScope();
 
-			await Promise.resolve();
+				await run("child", async () => {
+					await Promise.resolve();
+					strictEqual(currentScope()?.name, "child");
+				});
 
-			using inner = begin("inner", {});
+				strictEqual(currentScope(), parent);
+			});
 
-			await Promise.resolve();
-
-			strictEqual(currentScope(), inner.scope);
-			deepStrictEqual(scopeStack(), [outer.scope, inner.scope]);
+			ok(!currentScope());
 		});
 
-		// This test only passes if we use `run()` in the promises. Using
-		// `begin()` causes the "a" scope to leak into the second promise, and
-		// both scopes to leak outside the promises, causing a ParentScopeEndError
-		// when ending the root scope. This is because of how
-		// `AsyncLocalStorage.enterWith()` works, and I don't think there is a
-		// solution.
 		it("should isolate concurrent scope branches", async () => {
-			using _ = begin("root", {});
+			await run("root", async () => {
+				const results = await Promise.all([
+					run("a", async () => {
+						await new Promise(resolve => setTimeout(resolve, 20));
+						strictEqual(currentScope()?.name, "a");
+						return currentScope()?.name;
+					}),
+					run("b", async () => {
+						await Promise.resolve();
+						strictEqual(currentScope()?.name, "b");
+						return currentScope()?.name;
+					}),
+				]);
 
-			const results = await Promise.all([
-				(async () =>
-					run(
-						"scope",
-						"a",
-						async () => {
-							await Promise.resolve();
-							return currentScope();
-						},
-						{},
-					))(),
-				(async () =>
-					run(
-						"scope",
-						"b",
-						async () => {
-							await Promise.resolve();
-							return currentScope();
-						},
-						{},
-					))(),
-			]);
+				deepStrictEqual(results, ["a", "b"]);
+				strictEqual(currentScope()?.name, "root");
+			});
 
-			strictEqual(results[0]?.name, "a");
-			strictEqual(results[1]?.name, "b");
+			ok(!currentScope());
 		});
 	});
 });

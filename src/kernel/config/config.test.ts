@@ -62,10 +62,19 @@ describe("Kernel.Config", () => {
 			ok("test" in getConfigDefinitions());
 		});
 
-		it("should make the defaults available immediately", () => {
+		it("should resolve with loaded config immediately", async () => {
+			await file(CONFIG_PATH).writeJson({
+				test: { a: "b" },
+			});
+
+			await loadConfig();
+
 			defineConfig("test", CONFIG);
 
-			deepStrictEqual(getConfigField("test"), DEFAULTS);
+			deepStrictEqual(getConfigField("test"), {
+				...DEFAULTS,
+				a: "b",
+			});
 		});
 
 		it("should reject a schema with a missing default", () => {

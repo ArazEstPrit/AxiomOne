@@ -1,6 +1,6 @@
 import { APP_PATH, file, join } from "#kernel/fs";
 import { freezeCopy, isPlainObject, trycatch } from "#utils";
-import type { Schema, SchemaMetadata, Shape } from "#utils/schema";
+import { s, type Schema, type SchemaMetadata, type Shape } from "#utils/schema";
 import { assertTestGlobal } from "#utils/test";
 import { ConfigError, ConfigFieldError, ConfigFileError } from "./errors.ts";
 import type {
@@ -14,39 +14,57 @@ export const CONFIG_PATH = join(APP_PATH, "config.json");
 
 const definitions = new Map<ConfigField, Schema>();
 const values = new Map<ConfigField, unknown>();
+const rawValues = new Map<string, unknown>();
 
 export function defineConfig<F extends ConfigField, S extends Schema>(
 	field: F,
 	schema: CheckConfigSchema<F, S> & S,
 ) {
 	definitions.set(field, schema);
-	values.set(field, freezeCopy(schema.parse(fillObjects(schema, undefined))));
+	// TODO!! how are invalid config values propagated?
+	// It doesn't make sense for this function to throw it. The only place where
+	// it makes sense is in loadConfig, but by the time modules define config
+	// fields, that has already run!
+	resolveConfigField(field, schema);
 }
 
 export async function loadConfig(): Promise<ConfigError[]> {
 	const errors: ConfigError[] = [];
 	const raw = await trycatch(
-		() => file(CONFIG_PATH).jsonOr({}),
-		e => errors.push(new ConfigFileError(CONFIG_PATH, e)),
+		async () =>
+			// Use schema inline here to make sure config is an object
+			s.record(s.unknown()).parse(await file(CONFIG_PATH).jsonOr({})),
+		e => void errors.push(new ConfigFileError(CONFIG_PATH, e)),
 	);
 	if (errors.length != 0) return errors;
 
-	for (const [field, schema] of definitions) {
-		let parsed = schema.safeParse(
-			fillObjects(schema, (raw as Record<string, unknown>)[field]),
-		);
+	rawValues.clear();
+	for (const key in raw) rawValues.set(key, raw[key]);
 
-		if (!parsed.success) {
-			errors.push(
-				new ConfigFieldError(parsed.error.message, field, parsed.error),
-			);
-			parsed = schema.safeParse(fillObjects(schema, undefined));
-		}
-
-		if (parsed.success) values.set(field, freezeCopy(parsed.result));
-	}
+	for (const [field, schema] of definitions)
+		errors.push(...resolveConfigField(field, schema));
 
 	return errors;
+}
+
+// This only returns 1 error, but the return type is an array for convenience.
+export function resolveConfigField(
+	field: ConfigField,
+	schema: Schema,
+): ConfigFieldError[] {
+	const err = [];
+	let parsed = schema.safeParse(fillObjects(schema, rawValues.get(field)));
+
+	if (!parsed.success) {
+		err.push(
+			new ConfigFieldError(parsed.error.message, field, parsed.error),
+		);
+		parsed = schema.safeParse(fillObjects(schema, undefined));
+	}
+
+	if (parsed.success) values.set(field, freezeCopy(parsed.result));
+	else throw parsed.error;
+	return err;
 }
 
 export function getConfigField<F extends ConfigField>(
@@ -64,6 +82,7 @@ export function __resetState() {
 
 	definitions.clear();
 	values.clear();
+	rawValues.clear();
 }
 
 function fillObjects(schema: Schema, value: unknown): unknown {

@@ -298,11 +298,20 @@ export async function emit<T extends EventName>(
 		origin,
 	} as StaticEventEmission;
 
+	// In the case of a "listener-errors" listener causing, directly or
+	// indirectly, another "listener-error" event, we prevent that same listener
+	// from running
+	const listenerErrorCauses = eventStack
+		.filter(e => e.name == "event-bus:listener-error")
+		.map(e => e.payload.id);
+
 	const sameMetaEventId = (l: EventListener) =>
 		!(
-			eventName.startsWith("event-bus:") &&
-			l.id ===
-				(payload as EventPayload<ResolveWildcard<"event-bus:*">>).id
+			(eventName.startsWith("event-bus:") &&
+				l.id ===
+					(payload as EventPayload<ResolveWildcard<"event-bus:*">>)
+						.id) ||
+			listenerErrorCauses.includes(l.id)
 		);
 
 	const listeners = listenerMap

@@ -665,7 +665,8 @@ describe("Kernel.Events", () => {
 					// Since each listener may recursively emit at most twice within a
 					// single branch, the total number of listener executions equals the
 					// number of reachable nodes in that tree.
-					// This follows OEIS A134760 (- 1 to exclude the root emission).
+					// This follows OEIS A134760 (- 1 to exclude the root emission)
+					// (fun fact: I contributed to that sequence!)
 					2 * nCr(2 * (RECURSION_LIMIT + 1), RECURSION_LIMIT + 1) - 2,
 				);
 			});
@@ -734,6 +735,29 @@ describe("Kernel.Events", () => {
 
 				await emit("test:event-bus:dummy");
 				ok(err && err instanceof EventEmissionRecursionError);
+			});
+
+			it("should prevent an infinite 'listener-error' loop if 2 listeners throw", async () => {
+				let c1 = 0;
+				let c2 = 0;
+				listen("event-bus:listener-error", () => {
+					c1++;
+					throw "oops";
+				});
+
+				listen("event-bus:listener-error", () => {
+					c2++;
+					throw "oops";
+				});
+
+				listen("test:event-bus:dummy", () => {
+					throw "oops";
+				});
+
+				await emit("test:event-bus:dummy");
+
+				strictEqual(c1, 1);
+				strictEqual(c2, 1);
 			});
 
 			// We don't test recursion prevention with dynamically changing

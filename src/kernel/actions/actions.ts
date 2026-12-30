@@ -26,7 +26,7 @@ declare module "#kernel/scope" {
 const actionMap = new Map<ActionName, Action>();
 
 export function register<N extends ActionName>(action: Action<N>) {
-	deepFreeze(action); // TODO problem with schema regex
+	deepFreeze(action);
 	actionMap.set(action.name, action);
 }
 

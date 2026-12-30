@@ -223,17 +223,13 @@ function string(): StringSchema {
 				createStringSchema(
 					input =>
 						present(s.parse(input), result => {
-							// reset regex state
-							pattern.lastIndex = 0;
-							const matches = pattern.test(result);
-							pattern.lastIndex = 0;
+							const matches = new RegExp(pattern).test(result);
 
-							if (!matches) {
+							if (!matches)
 								throw new InvalidFormatError(
 									"string pattern",
 									message,
 								);
-							}
 
 							return result;
 						}),

@@ -1,4 +1,4 @@
-import { SchemaOf } from "#utils/schema";
+import type { SchemaOf } from "#utils/schema";
 import { ActionError } from "./errors.ts";
 
 /**
@@ -69,6 +69,14 @@ export interface Action<
 	displayName?: string;
 	description?: string;
 	arguments: SchemaOf<A>;
+	/**
+	 * Action results aren't validated. This is here moreso to specify the
+	 * structure of the output for consumers.
+	 * Since arguments are validated, and define a sort of pre-condition for the
+	 * input data, it would be nice to also specify post-conditions for the
+	 * output, but it's not really needed yet. I trust that, given valid input,
+	 * an action will return valid output.
+	 */
 	result: SchemaOf<Awaited<U>>;
 	execute(params: A): U;
 }

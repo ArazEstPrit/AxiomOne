@@ -237,10 +237,10 @@ export async function updateJson<T>(
 	fn: (current: T) => T | Promise<T>,
 	fallback?: T,
 ): Promise<void> {
-	const current =
-		fallback === undefined
-			? await readJson<T>(p)
-			: await readJsonOr<T>(p, fallback);
+	const current = await readJsonOr<T>(
+		p,
+		fallback !== undefined ? fallback : (null as T),
+	);
 	await writeJson(p, await fn(current));
 }
 

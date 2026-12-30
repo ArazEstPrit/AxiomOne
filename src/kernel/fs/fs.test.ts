@@ -379,7 +379,15 @@ describe("Kernel.FS", () => {
 
 			await write(p, "hello");
 
-			await updateText(p, current => current.toUpperCase());
+			await updateText(p, current => current!.toUpperCase());
+
+			strictEqual(await readText(p), "HELLO");
+		});
+
+		it("should use the fallback when the file is missing", async () => {
+			const p = join(root, "file.txt");
+
+			await updateText(p, current => current!.toUpperCase(), "hello");
 
 			strictEqual(await readText(p), "HELLO");
 		});

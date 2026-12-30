@@ -3,6 +3,7 @@ import {
 	EventEmissionRecursionError,
 	EventListenerError,
 	EventListenerTimeoutError,
+	WaitForTimeoutError,
 } from "./errors.ts";
 import type {
 	EmissionOrigin,
@@ -128,10 +129,8 @@ export function waitFor<T extends EventKey>(
 		});
 
 		if (options?.timeout)
-			// TODO: This timeout error is different than the
-			// EventListenerTimeoutError, so a new error class should be made.
 			setTimeout(
-				() => (listener.unsubscribe(), rej(new Error("Timeout"))),
+				() => (listener.unsubscribe(), rej(new WaitForTimeoutError())),
 				options?.timeout,
 			);
 	});

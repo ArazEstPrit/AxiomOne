@@ -2,6 +2,12 @@ import type { EventName } from "./types.ts";
 
 export class EventBusError extends Error {}
 
+export class WaitForTimeoutError extends EventBusError {
+	constructor() {
+		super("Event did not emit before timeout!");
+	}
+}
+
 export class EventListenerError extends EventBusError {
 	public id: string;
 	public emissionId: string;

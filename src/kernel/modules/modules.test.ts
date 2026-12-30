@@ -11,6 +11,7 @@ import {
 	ModuleDiscoveryError,
 	ModuleInitializationError,
 	ModuleLoadError,
+	ModuleSetupActiveError,
 	ModuleValidationError,
 } from "./errors.ts";
 import type { ModuleManifest } from "./types.ts";
@@ -88,6 +89,26 @@ describe("Kernel.Modules", () => {
 	});
 
 	describe(".setup()", () => {
+		// This test is kinda scuffed, but it works
+		it("should throw if another setup call is still active", async () => {
+			createModule(
+				"test-module-0",
+				createNormalManifest(0),
+				`import {setup} from '#kernel/modules';
+				export async function init() {
+				try {await setup()} catch(error) {__test.modules.push(error)}
+				}`,
+				{ exactCode: true },
+			);
+			await setup();
+
+			ok(__test.modules[0]);
+			ok(
+				(__test.modules[0] as unknown) instanceof
+					ModuleSetupActiveError,
+			);
+		});
+
 		it("should initialize all modules", async () => {
 			createNormalModules(50);
 

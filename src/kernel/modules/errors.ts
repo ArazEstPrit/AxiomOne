@@ -1,5 +1,11 @@
 import type { ModuleManifest, ModuleSetupStage } from "./types.ts";
 
+export class ModuleSetupActiveError extends Error {
+	constructor() {
+		super("Module setup is already running!");
+	}
+}
+
 export class ModuleSetupError extends Error {
 	stage: ModuleSetupStage;
 	module: string;

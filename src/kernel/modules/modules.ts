@@ -12,6 +12,7 @@ import {
 	ModuleDiscoveryError,
 	ModuleInitializationError,
 	ModuleLoadError,
+	ModuleSetupActiveError,
 	ModuleSetupError,
 	ModuleValidationError,
 } from "./errors.ts";
@@ -76,7 +77,8 @@ function setModuleInfo(name: string, update: Partial<ModuleInfo>) {
  * @returns module registration info
  */
 export async function setup(): Promise<ModuleRegistrationInfo> {
-	if (currentScopeOf("module-registration")) return null as never; // TODO throw error instead
+	if (currentScopeOf("module-registration"))
+		throw new ModuleSetupActiveError();
 	return run(
 		"module-registration",
 		"Module Registration",

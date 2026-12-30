@@ -1,4 +1,4 @@
-import { exists, move, uniquePath } from "#kernel/fs";
+import { exists, move, remove, uniquePath } from "#kernel/fs";
 
 /**
  * Backup a path by renaming it to `${path}-temp`.
@@ -19,6 +19,6 @@ export async function backupPath(path: string): Promise<void> {
 export async function restorePath(path: string): Promise<void> {
 	const backupPath = path + "-temp";
 
-	if (await exists(backupPath))
-		await move(backupPath, path, { overwrite: true });
+	if (await exists(path)) await remove(path);
+	if (await exists(backupPath)) await move(backupPath, path);
 }

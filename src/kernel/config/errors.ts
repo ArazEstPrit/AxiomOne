@@ -5,7 +5,7 @@ export class ConfigError extends Error {
 	}
 }
 
-export class ConfigFileError extends Error {
+export class ConfigFileError extends ConfigError {
 	path: string;
 	constructor(path: string, cause?: unknown) {
 		super(`Error reading config file at "${path}"`, { cause });

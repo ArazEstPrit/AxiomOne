@@ -496,7 +496,10 @@ export async function watch(
 		}),
 	);
 
-	return () => watcher.close();
+	return () => {
+		watcher.close();
+		clearTimeout(lastTimeout!);
+	};
 }
 
 function throttleSameFileName(

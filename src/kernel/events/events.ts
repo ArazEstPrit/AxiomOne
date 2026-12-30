@@ -123,14 +123,22 @@ export function waitFor<T extends EventKey>(
 	},
 ): Promise<EventEmission<ResolveWildcard<T>>> {
 	return new Promise((res, rej) => {
-		const listener = listen(eventKey, res, {
-			once: true,
-			filter: options?.filter,
-			sticky: options?.sticky,
-		});
+		let timeout: NodeJS.Timeout;
+		const listener = listen(
+			eventKey,
+			e => {
+				clearTimeout(timeout);
+				res(e);
+			},
+			{
+				once: true,
+				filter: options?.filter,
+				sticky: options?.sticky,
+			},
+		);
 
 		if (options?.timeout)
-			setTimeout(
+			timeout = setTimeout(
 				() => (listener.unsubscribe(), rej(new WaitForTimeoutError())),
 				options?.timeout,
 			);
@@ -437,8 +445,10 @@ async function runListener<T extends EventKey>(
 			return Promise.resolve();
 		if (listener.options.once) removeListener(listener.id);
 
-		if (sync) listener.handler(emission);
-		else
+		if (sync) {
+			const result = listener.handler(emission);
+			if (result instanceof Promise) result.catch(handleError);
+		} else
 			await runWithTimeout(
 				async () => listener.handler(emission),
 				LISTENER_TIMEOUT,
